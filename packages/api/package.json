@@ -17,14 +17,14 @@
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1019.0",
     "@evidence-browser/shared": "^0.2.1",
-    "@hono/node-server": "^1.14.0",
-    "@modelcontextprotocol/sdk": "^1.0.0",
+    "@hono/node-server": "~2.1.13",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@node-rs/argon2": "^2.0.2",
     "better-sqlite3": "^12.8.0",
-    "hono": "^4.7.0",
+    "hono": "^4.13.28",
     "openid-client": "^6.8.6",
     "yauzl-promise": "^4.0.0",
-    "zod": "^4.3.6"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.13",

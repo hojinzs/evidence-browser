@@ -7,7 +7,7 @@ import { pipeline } from "stream/promises";
 import type { ReadableStream as WebReadableStream } from "node:stream/web";
 import * as yauzl from "yauzl-promise";
 import { validateBundleZip } from "@evidence-browser/shared/bundle/validate-zip";
-import { getStorageAdapter } from "@/lib/storage";
+import { getStorageAdapter, type StorageAdapter } from "@/lib/storage";
 import { getEnv } from "@/config/env";
 import { parseManifest } from "./manifest";
 import { validatePathSafety, ensureWithinRoot } from "./security";
@@ -20,6 +20,7 @@ import {
 
 const CACHE_BASE = path.join(os.tmpdir(), "evidence-bundles");
 const cache = new Map<string, CacheEntry>();
+const inFlight = new Map<string, Promise<CacheEntry>>();
 
 export async function clearBundleCache(): Promise<void> {
   cache.clear();
@@ -75,12 +76,46 @@ export async function extractBundle(bundleId: string): Promise<CacheEntry> {
     return existing;
   }
 
+  const pending = inFlight.get(cacheKey);
+  if (pending) return pending;
+
   evictExpired();
+  const extraction = extractAndCache(bundleId, cacheKey, storage).finally(() => {
+    inFlight.delete(cacheKey);
+  });
+  inFlight.set(cacheKey, extraction);
+  return extraction;
+}
 
-  const cacheDir = path.join(CACHE_BASE, cacheKey);
-  await fs.promises.mkdir(cacheDir, { recursive: true });
+async function extractAndCache(
+  bundleId: string,
+  cacheKey: string,
+  storage: StorageAdapter,
+): Promise<CacheEntry> {
+  // A delayed eviction must only remove its own generation of this key.
+  const cacheDir = path.join(CACHE_BASE, `${cacheKey}.${crypto.randomUUID()}`);
+  const stagingDir = `${cacheDir}.tmp`;
+  await fs.promises.mkdir(CACHE_BASE, { recursive: true });
+  await fs.promises.mkdir(stagingDir);
+  try {
+    const stream = await storage.getBundleStream(bundleId);
+    await unpackBundle(stream, stagingDir);
+    const manifest = await parseManifest(stagingDir);
+    const fileTree = setTreePaths(await buildFileTree(stagingDir));
+    await fs.promises.rename(stagingDir, cacheDir);
 
-  const stream = await storage.getBundleStream(bundleId);
+    const now = Date.now();
+    const entry = { cacheDir, createdAt: now, lastAccessed: now, manifest, fileTree };
+    cache.set(cacheKey, entry);
+    return entry;
+  } catch (error) {
+    await fs.promises.rm(stagingDir, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+async function unpackBundle(stream: ReadableStream<Uint8Array>, cacheDir: string): Promise<void> {
+  const env = getEnv();
   const tmpZip = path.join(cacheDir, "__bundle.zip");
   const nodeStream = Readable.fromWeb(stream as WebReadableStream<Uint8Array>);
   await pipeline(nodeStream, fs.createWriteStream(tmpZip));
@@ -111,21 +146,7 @@ export async function extractBundle(bundleId: string): Promise<CacheEntry> {
     await zipFile.close();
   }
 
-  await fs.promises.unlink(tmpZip).catch(() => {});
-
-  const manifest = await parseManifest(cacheDir);
-  const rawTree = await buildFileTree(cacheDir);
-  const fileTree = setTreePaths(rawTree);
-
-  const cacheEntry: CacheEntry = {
-    cacheDir,
-    createdAt: Date.now(),
-    lastAccessed: Date.now(),
-    manifest,
-    fileTree,
-  };
-  cache.set(cacheKey, cacheEntry);
-  return cacheEntry;
+  await fs.promises.unlink(tmpZip);
 }
 
 export async function buildFileTree(dir: string): Promise<TreeNode[]> {
