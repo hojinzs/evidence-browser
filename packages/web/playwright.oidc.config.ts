@@ -1,4 +1,8 @@
+import { randomBytes } from "node:crypto";
 import { defineConfig, devices } from "@playwright/test";
+
+// Playwright workers and the API inherit the same temporary setup credential.
+process.env.OIDC_TEST_SETUP_TOKEN ??= randomBytes(32).toString("hex");
 
 const port = Number(process.env.PORT ?? 3101);
 const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? `http://127.0.0.1:${port}`;
@@ -24,6 +28,7 @@ export default defineConfig({
       timeout: 60_000,
     },
     {
+      env: { SETUP_TOKEN: process.env.OIDC_TEST_SETUP_TOKEN },
       command: [
         "rm -rf $(pwd)/.playwright/oidc-data $(pwd)/.playwright/oidc-bundles &&",
         `PORT=${port}`,
