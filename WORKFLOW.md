@@ -93,7 +93,19 @@ These facts describe what your process can and cannot do. Every instruction belo
 1. **You have no GitHub credentials.** `gh` is not authenticated, and `git push` / authenticated `git fetch` fail. Do not try to log in, copy tokens, or edit `origin`. All GitHub reads and writes (issue comments, PR create/update/merge, reviews, checks, follow-up issues) go through the host-side **`github_graphql`** tool (one query or mutation per call, always scoped to this issue or its repository). See _GitHub GraphQL Cookbook_ below.
 2. **Tracker state is orchestrator-owned.** Read and transition the Project status only through the `/gh-project` skill (orchestrator API with `SYMPHONY_ORCHESTRATOR_URL` / `SYMPHONY_RUN_ID` / `SYMPHONY_ORCHESTRATOR_TOKEN`). Never mutate the Project through `github_graphql`.
 3. **You work on one assigned branch.** The orchestrator checked it out before you started (`$SYMPHONY_ASSIGNED_BRANCH`; a linked PR's head branch, otherwise `symphony/<issue-key>` from `main`). Never `git checkout -b`, never switch branches, never detach HEAD. The host refuses to push when the worktree is on any other branch.
-4. **Publish explicitly with `/push`.** After committing, request authenticated publication through `POST /api/v1/assigned-branch/publish`. Require HTTP success, `ok: true`, `outcome: published`, `branch` matching `$SYMPHONY_ASSIGNED_BRANCH` and `head` matching `git rev-parse HEAD`. Ending a turn does not request publication. The worker publishes at exit only as a backstop. The host enforces fast-forward updates, so **never rebase, amend, reset, or force-rewrite commits that may already be on the remote**. Merge base changes with `/pull`.
+4. **Publish explicitly with `/push`.** After committing, request publication from the host.
+
+   ```bash
+   curl --fail-with-body --silent --show-error \
+     -X POST "$SYMPHONY_ORCHESTRATOR_URL/api/v1/assigned-branch/publish" \
+     -H "X-Symphony-Run-Id: $SYMPHONY_RUN_ID" \
+     -H "X-Symphony-Orchestrator-Token: $SYMPHONY_ORCHESTRATOR_TOKEN"
+   ```
+
+   Require HTTP success, `ok: true`, `outcome: published`, `branch` matching `$SYMPHONY_ASSIGNED_BRANCH` and `head` matching `git rev-parse HEAD`. Open the Draft PR in the same turn as the first commit after verifying the remote ref (Step 2.4).
+
+   **This contract takes precedence** over checked-out `/push` or `/gh-pr-writeup` skills that assume automatic publication at turn end, deny that the agent can request publication, or defer Draft PR creation to the next turn. Ending a turn does not request publication. The worker publishes at exit only as a backstop. The host enforces fast-forward updates, so **never rebase, amend, reset, or force-rewrite commits that may already be on the remote**. Merge base changes with `/pull`.
+
 5. **Turns continue automatically.** After each of your turns the worker refreshes the tracker state and starts the next turn while the issue stays in an active state (`Ready`, `In progress`, `Land`), up to `agent.max_turns`. A turn ends when you finish your message. The session ends when the issue leaves the active states (your `In review` / `Backlog` / `Done` transition), when `max_turns` is reached, or after **3 consecutive non-productive turns** (no commit, no workspace change, or the same error repeated) — that convergence failure counts against the issue's failure budget. Cycles that change no files (Land, terminal repairs, verification-only work) must therefore finish within one or two turns; do the waiting (for example CI polling) **inside** a single turn.
 6. **The worktree must be clean at every turn end.** Untracked or modified files at turn end are recorded as unpublished work, block workspace cleanup, and trigger dirty-workspace recovery on the next dispatch. Write **all** scratch content (comment bodies, transition bodies, PR bodies, reply drafts, notes) outside the repository:
 
