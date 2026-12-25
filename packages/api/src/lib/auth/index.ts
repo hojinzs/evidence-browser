@@ -1,7 +1,7 @@
 import { createHmac } from "crypto";
 import { getEnv } from "@/config/env";
 import {
-  findUserByUsername,
+  type User,
   verifyPassword,
   findUserById,
 } from "@/lib/db/users";
@@ -49,10 +49,9 @@ export function verifySignedCookie(cookieValue: string): string | null {
 
 /** Attempt login. Returns AuthUser on success, null on failure. */
 export async function login(
-  username: string,
+  user: User | undefined,
   password: string
 ): Promise<{ user: AuthUser; signedSessionId: string } | null> {
-  const user = findUserByUsername(username);
   if (!user) return null;
   if (user.password === null) return null;
 
