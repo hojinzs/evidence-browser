@@ -24,7 +24,7 @@ describe("generateLlmText", () => {
     delete process.env.MCP_API_KEY;
     resetEnv();
 
-    expect(generateLlmText()).toBe(`# Evidence Browser — LLM Integration Guide
+    expect(generateLlmText({ includeStorageDetails: true })).toBe(`# Evidence Browser — LLM Integration Guide
 
 Evidence Browser is a viewer for structured evidence bundles (zip files) organized in workspaces.
 AI agents and CI pipelines use it to publish test results, reports, and artifacts.
@@ -135,7 +135,7 @@ Both paths set an evidence_session cookie. API keys remain valid for automation.
 
   Tools:
     get_bundle_schema        — Manifest schema + zip structure
-    get_storage_info         — Storage config (no secrets)
+    get_storage_info         — Storage type only for anonymous callers; read access adds the local path or S3 bucket, region, endpoint and path style
     get_upload_instructions  — This guide
     list_workspaces          — All workspaces
     list_bundles             — Bundles in a workspace; optional uploadedBy/since/until/limit filters
@@ -164,7 +164,7 @@ Both paths set an evidence_session cookie. API keys remain valid for automation.
     process.env.MAX_FILE_COUNT = "10000";
     resetEnv();
 
-    const text = generateLlmText();
+    const text = generateLlmText({ includeStorageDetails: true });
 
     expect(text).toContain(`Storage Type: s3
 S3 Bucket: evidence-ci

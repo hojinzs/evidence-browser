@@ -297,7 +297,7 @@ Available tools:
 | Tool | Description |
 |------|-------------|
 | `get_bundle_schema` | Returns manifest.json schema and zip structure |
-| `get_storage_info` | Returns storage type, bucket, endpoint, region (no secrets) |
+| `get_storage_info` | Anonymous callers receive only the storage type. Read access adds the local path or S3 bucket, region, endpoint and path style. |
 | `get_upload_instructions` | Step-by-step upload instructions for the current storage |
 | `list_workspaces` | Lists available workspaces |
 | `list_bundles` | Lists bundles in a workspace, optionally filtered by uploader, time range, and limit |
