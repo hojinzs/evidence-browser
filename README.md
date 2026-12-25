@@ -95,8 +95,12 @@ The same 12-character minimum applies when admins create local users. Existing
 passwords still work. After five failed local logins for one username, the API
 returns HTTP 429 with `Retry-After` in seconds. The delay starts at 30 seconds
 and doubles after each further failure up to five minutes. Success or 15 minutes
-without a failure clears the count. Each API process tracks failures separately
-in memory, so restarting clears them.
+without a failure clears the count.
+
+Anyone who knows a username can keep that account in cooldown by submitting
+another wrong password each time the delay expires. Existing sessions keep
+working. Each API process tracks failures in memory, so restarting it clears
+its counters.
 
 After setup, sign in with the admin account, open **Settings** to create an API
 key, then use that key with the `eb` CLI.

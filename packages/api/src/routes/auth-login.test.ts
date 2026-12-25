@@ -4,6 +4,9 @@ import { throttledLogin } from "@/lib/auth/login-throttle";
 import { authRoutes } from "./auth";
 
 vi.mock("@/config/env", () => ({ getEnv: () => ({ AUTH_LOCAL_ENABLED: true }) }));
+vi.mock("@/lib/db/users", () => ({
+  findUserByUsername: (username: string) => ({ id: `id-${username}` }),
+}));
 vi.mock("@/lib/auth", () => ({ login: vi.fn(), SESSION_COOKIE_NAME: "session" }));
 
 function attempt(username: unknown, password: unknown = "wrong-password") {
