@@ -2,13 +2,13 @@ import { Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { getEnv } from "@/config/env";
 import {
-  login,
   logout,
   SESSION_COOKIE_NAME,
   setSessionCookie,
   signSessionId,
   validateSession,
 } from "@/lib/auth";
+import { throttledLogin } from "@/lib/auth/login-throttle";
 import { SESSION_TTL_SECONDS } from "@/lib/auth/types";
 import { getAuthBypassUser, isAuthBypassEnabled } from "@/lib/auth/bypass";
 import { createSession as dbCreateSession } from "@/lib/db/sessions";
@@ -55,11 +55,19 @@ auth.post("/login", async (c) => {
   }
 
   const body = await c.req.json().catch(() => null);
-  if (!body?.username || !body?.password) {
+  if (
+    typeof body?.username !== "string" || !body.username ||
+    typeof body.password !== "string" || !body.password
+  ) {
     return c.json({ error: "username and password are required" }, 400);
   }
 
-  const result = await login(body.username, body.password);
+  const attempt = await throttledLogin(body.username, body.password);
+  if (attempt.retryAfter) {
+    c.header("Retry-After", String(attempt.retryAfter));
+    return c.json({ error: "Too many login attempts. Try again later." }, 429);
+  }
+  const { result } = attempt;
   if (!result) {
     return c.json({ error: "Invalid username or password" }, 401);
   }
