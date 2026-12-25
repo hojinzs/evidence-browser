@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { requireAdmin, type AppVariables } from "@/middleware/auth";
+import { validateNewCredentials } from "@/lib/auth/setup";
 import { listAllApiKeys } from "@/lib/db/api-keys";
 import { createUser, deleteUser, listUsers, updateUserRole } from "@/lib/db/users";
 
@@ -11,9 +12,8 @@ admin.get("/users", requireAdmin, (c) => c.json({ users: listUsers() }));
 
 admin.post("/users", requireAdmin, async (c) => {
   const body = await c.req.json().catch(() => null);
-  if (!body?.username || !body?.password) {
-    return c.json({ error: "username and password required" }, 400);
-  }
+  const error = validateNewCredentials(body?.username, body?.password);
+  if (error) return c.json({ error }, 400);
 
   const role = body.role === "admin" ? "admin" : "user";
   try {
