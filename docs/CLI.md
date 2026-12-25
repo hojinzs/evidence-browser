@@ -131,7 +131,7 @@ eb logout
 서버에 연결해 key가 유효한지도 확인합니다.
 
 ```bash
-eb whoami
+eb whoami [--url <url>] [--api-key <key>]
 ```
 
 ---
