@@ -275,7 +275,9 @@ Upload bundles with key `{bundleId}.zip`.
 GET /llm.txt
 ```
 
-Returns a plain-text guide describing the bundle format, storage configuration, upload instructions, size limits, and available API endpoints. Designed for LLM consumption (similar to `robots.txt`).
+Returns the same plain-text guide as the MCP resource `evidence://llm.txt`. It describes the bundle format, storage configuration, upload instructions, size limits, and available API endpoints.
+
+The guide is public by default. When `MCP_API_KEY` is set, send `Authorization: Bearer <token>` with the instance key or a valid scoped `eb_` API key. `AUTH_BYPASS=true` disables this check.
 
 ### MCP Server
 
