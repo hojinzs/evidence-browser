@@ -2,7 +2,8 @@ import { Command } from "commander";
 import os from "os";
 import readline from "readline";
 import { ApiError, type ApiKeySummary, listApiKeys } from "../lib/api-client";
-import { clearConfig, getConfigPath, readConfig, writeConfig, type Config } from "../lib/config";
+import { clearConfig, getConfigPath, writeConfig, type Config } from "../lib/config";
+import { addServerOptions, resolveServerOptions, type ServerOptionsInput } from "../lib/command-options";
 import { handleCommandError } from "../lib/output";
 
 export function maskApiKey(key: string): string {
@@ -161,30 +162,23 @@ export function registerAuth(program: Command): void {
       }
     });
 
-  program
-    .command("whoami")
+  addServerOptions(program.command("whoami"))
     .description("Show current authentication status")
-    .action(async () => {
+    .action(async (opts: ServerOptionsInput) => {
       try {
-        const config = readConfig();
-
-        if (!config.url || !config.apiKey) {
-          console.log("Not logged in. Run: eb login <url>");
-          return;
+        const { url, apiKey } = resolveServerOptions(opts);
+        const urlSource = opts.url ? "--url" : process.env.EB_URL ? "EB_URL" : "config";
+        const keySource = opts.apiKey ? "--api-key" : process.env.EB_API_KEY ? "EB_API_KEY" : "config";
+        console.log(`  Server:  ${url} (${urlSource})`);
+        console.log(`  Key:     ${apiKey.length <= 11 ? "***" : maskApiKey(apiKey)} (${keySource})`);
+        if (urlSource === "config" || keySource === "config") {
+          console.log(`  Config:  ${displayConfigPath(getConfigPath())}`);
         }
 
-        const displayPath = displayConfigPath(getConfigPath());
-        console.log(`  Server:  ${config.url}`);
-        console.log(`  Key:     ${maskApiKey(config.apiKey)}`);
-        console.log(`  Config:  ${displayPath}`);
-
-        const keys: ApiKeySummary[] = await validateApiKey(config.url, config.apiKey);
+        const keys = await validateApiKey(url, apiKey);
         const n = keys.length;
         console.log(`  Status:  ✓ authenticated (${n} key${n !== 1 ? "s" : ""} on account)`);
       } catch (err) {
-        if (err instanceof ApiError && err.status === 401) {
-          handleCommandError(err);
-        }
         handleCommandError(err);
       }
     });

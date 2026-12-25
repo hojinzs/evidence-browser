@@ -3,8 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetEnv } from "@/config/env";
 import { createTestDb } from "@/lib/db/index";
 import { findSession } from "@/lib/db/sessions";
-import { createUser } from "@/lib/db/users";
+import { createUser, findUserByUsername } from "@/lib/db/users";
 import { login, signSessionId, verifySignedCookie } from "./index";
+import { throttledLogin } from "./login-throttle";
 
 let testDb: Database.Database;
 
@@ -55,16 +56,48 @@ describe("auth session signing and login", () => {
     expect(verifySignedCookie("session-123.abc")).toBeNull();
   });
 
+  it("isolates real accounts when every unknown username slot is in cooldown", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const protectedUser = await createUser("protected", "correct-password", "user");
+      const admin = await createUser("admin", "correct-password", "admin");
+      for (let i = 0; i < 5; i++) {
+        await throttledLogin("protected", "wrong-password");
+      }
+      for (let i = 0; i < 10_000; i++) {
+        for (let j = 0; j < 5; j++) {
+          await throttledLogin(`unknown-${i}`, "wrong-password");
+        }
+      }
+      expect(await throttledLogin("admin", "correct-password")).toMatchObject({
+        result: { user: { id: admin.id } },
+      });
+      expect(await throttledLogin("unknown-9999", "wrong-password")).toEqual({ retryAfter: 30 });
+      expect(await throttledLogin("overflow", "wrong-password")).toEqual({ result: null });
+      expect(await throttledLogin("unknown-0", "wrong-password")).toEqual({ result: null });
+      expect(await throttledLogin("protected", "correct-password")).toEqual({ retryAfter: 30 });
+      expect(warn).toHaveBeenCalledTimes(10_001);
+      expect(warn.mock.calls[0][1]).toEqual({
+        userId: protectedUser.id, failures: 5, cooldownSeconds: 30,
+      });
+      expect(warn.mock.calls[1][1]).toEqual({ failures: 5, cooldownSeconds: 30 });
+    } finally {
+      warn.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   it("returns null for invalid passwords", async () => {
     await createUser("admin", "correct-password", "admin");
 
-    await expect(login("admin", "wrong-password")).resolves.toBeNull();
+    await expect(login(findUserByUsername("admin"), "wrong-password")).resolves.toBeNull();
   });
 
   it("returns a signed session and public user on successful login", async () => {
     const user = await createUser("admin", "correct-password", "admin");
 
-    const result = await login("admin", "correct-password");
+    const result = await login(findUserByUsername("admin"), "correct-password");
 
     expect(result).not.toBeNull();
     expect(result?.user).toEqual({
