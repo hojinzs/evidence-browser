@@ -1232,6 +1232,7 @@ export function SetupPage() {
   const [loading, setLoading] = React.useState(false);
   const [username, setUsername] = React.useState("admin");
   const [password, setPassword] = React.useState("");
+  const [setupToken, setSetupToken] = React.useState("");
   const [passwordConfirm, setPasswordConfirm] = React.useState("");
   const [wsSlug, setWsSlug] = React.useState("default");
   const [wsName, setWsName] = React.useState("Default");
@@ -1239,11 +1240,15 @@ export function SetupPage() {
   const [storageResult, setStorageResult] = React.useState<{ ok: boolean; storageType?: string; bundleCount?: number; error?: string } | null>(null);
 
   async function handleCreateAdmin() {
+    if (!setupToken.trim()) { setError("Enter the setup token"); return; }
     if (password !== passwordConfirm) { setError("Passwords do not match"); return; }
-    if (password.length < 4) { setError("Password must be at least 4 characters"); return; }
+    if (Array.from(password).length < 12) { setError("Password must be at least 12 characters"); return; }
     setError(""); setLoading(true);
     try {
-      await api.setupAdmin(username, password);
+      await api.setupAdmin(username, password, setupToken);
+      setSetupToken("");
+      setPassword("");
+      setPasswordConfirm("");
       await queryClient.invalidateQueries({ queryKey: ["auth", "me"] });
       setStep("storage");
     } catch (err) {
@@ -1359,16 +1364,32 @@ export function SetupPage() {
                 <p className="text-sm font-medium">Create an admin account</p>
                 <div className="space-y-3">
                   <div className="space-y-1">
+                    <label htmlFor="setup-token" className="text-sm">Setup token</label>
+                    <input
+                      id="setup-token"
+                      type="password"
+                      autoComplete="off"
+                      required
+                      aria-describedby="setup-token-help"
+                      value={setupToken}
+                      onChange={(e) => setSetupToken(e.target.value)}
+                      className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm transition-colors duration-150 focus:border-primary focus:outline-none focus:ring-3 focus:ring-ring"
+                    />
+                    <p id="setup-token-help" className="text-xs text-muted-foreground">
+                      Use the token from the server startup logs or the configured SETUP_TOKEN.
+                    </p>
+                  </div>
+                  <div className="space-y-1">
                     <label htmlFor="setup-username" className="text-sm">Username</label>
                     <input id="setup-username" value={username} onChange={(e) => setUsername(e.target.value)} className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
                   </div>
                   <div className="space-y-1">
                     <label htmlFor="setup-password" className="text-sm">Password</label>
-                    <input id="setup-password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
+                    <input id="setup-password" type="password" autoComplete="new-password" minLength={12} placeholder="At least 12 characters" value={password} onChange={(e) => setPassword(e.target.value)} className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
                   </div>
                   <div className="space-y-1">
                     <label htmlFor="setup-password-confirm" className="text-sm">Confirm password</label>
-                    <input id="setup-password-confirm" type="password" value={passwordConfirm} onChange={(e) => setPasswordConfirm(e.target.value)} className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
+                    <input id="setup-password-confirm" type="password" autoComplete="new-password" value={passwordConfirm} onChange={(e) => setPasswordConfirm(e.target.value)} className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
                   </div>
                 </div>
                 {error && <p className="text-sm text-destructive">{error}</p>}

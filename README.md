@@ -44,7 +44,9 @@ Open [http://localhost:3000](http://localhost:3000) for the web app.
 shared or production instance.
 
 On a new instance, the app redirects to `/setup` until the first admin account
-and workspace exist.
+and workspace exist. Copy the setup token from the API startup output
+(`docker logs <container>` or `docker compose logs app`). If you supplied
+`SETUP_TOKEN`, use that value instead.
 
 ### Local development
 
@@ -70,9 +72,35 @@ In a workspace, click **Load demo bundle** or run `eb upload examples/sample.zip
 The `/setup` wizard appears automatically when an instance has no real admin
 or no workspace. It walks through:
 
-1. **Admin** — create the first username/password admin account.
+1. **Admin** — enter the setup token, username and a password of at least 12 characters.
 2. **Storage** — verify the configured local or S3/R2 storage adapter can be read.
 3. **Workspace** — create the first workspace slug, name, and optional description.
+
+When an instance has no administrator, the API generates a random token on
+startup. Restarting before setup replaces the generated token. Restrict startup
+log access or supply a private `SETUP_TOKEN` through the deployment environment
+(for example, generate it with `openssl rand -hex 32`). A configured token
+stays out of the startup log. Remove it from the deployment after setup.
+For automated installs, send `setupToken`, `username` and `password` in the JSON
+body of `POST /api/setup/admin`. The first successful registration closes this
+endpoint. The database records a fingerprint of the used token so it cannot
+be reused after a restart. If no admins remain, remove or rotate the configured
+token and restart the API. Use HTTPS for remote setup.
+
+**Upgrade note.** Back up the SQLite database before upgrading. Startup migrates
+the schema to version 4 to track used setup tokens. Older server versions reject
+this schema, so rolling back also requires restoring the pre-upgrade backup.
+
+The same 12-character minimum applies when admins create local users. Existing
+passwords still work. After five failed local logins for one username, the API
+returns HTTP 429 with `Retry-After` in seconds. The delay starts at 30 seconds
+and doubles after each further failure up to five minutes. Success or 15 minutes
+without a failure clears the count.
+
+Anyone who knows a username can keep that account in cooldown by submitting
+another wrong password each time the delay expires. Existing sessions keep
+working. Each API process tracks failures in memory, so restarting it clears
+its counters.
 
 After setup, sign in with the admin account, open **Settings** to create an API
 key, then use that key with the `eb` CLI.
@@ -116,6 +144,7 @@ eb upload dist/evidence.zip --workspace ci-results --bundle-id "pr-42-run-1"
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `AUTH_SECRET` | `evidence-browser-default-secret-change-me` | Session signing secret (must be explicitly set in production) |
+| `SETUP_TOKEN` | generated | One-time credential for the first admin. Leave unset to print a random token in the API startup log. |
 | `AUTH_BYPASS` | `false` | Set to `true` only for trusted local or intranet deployments. All requests run as an admin user, `/setup` is skipped, and no login/API key is required. Do not expose an instance with this enabled to an untrusted network. |
 | `AUTH_LOCAL_ENABLED` | `true` | Enables built-in username/password login. Set to `false` only when `OIDC_ENABLED=true`; API keys and active OIDC sessions still work. |
 | `OIDC_ENABLED` | `false` | Enables OIDC authorization-code login. Requires issuer, client ID, client secret, and redirect URI. |
@@ -297,7 +326,7 @@ Available tools:
 | Tool | Description |
 |------|-------------|
 | `get_bundle_schema` | Returns manifest.json schema and zip structure |
-| `get_storage_info` | Returns storage type, bucket, endpoint, region (no secrets) |
+| `get_storage_info` | Anonymous callers receive only the storage type. Read access adds the local path or S3 bucket, region, endpoint and path style. |
 | `get_upload_instructions` | Step-by-step upload instructions for the current storage |
 | `list_workspaces` | Lists available workspaces |
 | `list_bundles` | Lists bundles in a workspace, optionally filtered by uploader, time range, and limit |

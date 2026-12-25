@@ -34,6 +34,10 @@ export function UserList({ users }: UserListProps) {
 
   async function handleCreateUser(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (Array.from(password).length < 12) {
+      setError("Password must be at least 12 characters");
+      return;
+    }
     setError("");
     setLoading(true);
 
@@ -131,7 +135,9 @@ export function UserList({ users }: UserListProps) {
               />
               <Input
                 type="password"
-                placeholder="Password"
+                placeholder="Password (at least 12 characters)"
+                autoComplete="new-password"
+                minLength={12}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
