@@ -722,6 +722,61 @@ test("bundle tree command uses environment-backed server options and prints a tr
   }
 });
 
+test.each([
+  { args: ["login"], message: /--api-key-stdin/ },
+  { args: ["login", "https://eb.example.com"], message: /--api-key-stdin/ },
+  { args: ["login", "--api-key-stdin"], message: /Server URL/ },
+  { args: ["login", "https://eb.example.com", "--api-key-stdin"], message: /API key is required/ },
+  { args: ["login", "https://eb.example.com", "--api-key-stdin"], message: /single API key/, piped: "secret\nsecret" },
+  { args: ["bundle", "delete", "demo", "sample"], message: /--force/ },
+  { args: ["bundle", "delete", "demo", "sample"], message: /cancelled/, answer: "n\n" },
+])("refuses $args with $message before contacting the server", async ({ args, message, answer, piped }) => {
+  const input = Object.assign(new PassThrough(), { isTTY: !!answer });
+  input.end(answer ?? piped ?? "");
+  vi.spyOn(process, "stdin", "get").mockReturnValue(input as unknown as typeof process.stdin);
+  if (answer) {
+    const output = Object.assign(new PassThrough(), { isTTY: true });
+    vi.spyOn(process, "stdout", "get").mockReturnValue(output as unknown as typeof process.stdout);
+  }
+  vi.stubEnv("EB_URL", "https://eb.example.com");
+  vi.stubEnv("EB_API_KEY", "eb_test");
+  const fetch = vi.spyOn(global, "fetch").mockRejectedValue(new Error("Unexpected request"));
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.spyOn(process, "exit").mockImplementation((code) => {
+    throw new Error(`process.exit:${code}`);
+  });
+  try {
+    await assert.rejects(createCli().parseAsync(["node", "eb", ...args]), /process\.exit:1/);
+    assert.match(error.mock.calls[0][0], message);
+    assert.doesNotMatch(error.mock.calls.flat().join(" "), /secret/);
+    assert.equal(fetch.mock.calls.length, 0);
+  } finally {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  }
+});
+
+test("login validates and saves a piped key without printing it", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "eb-login-"));
+  vi.stubEnv("XDG_CONFIG_HOME", dir);
+  const input = new PassThrough();
+  input.end("eb_secret\n");
+  vi.spyOn(process, "stdin", "get").mockReturnValue(input as unknown as typeof process.stdin);
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  const fetch = vi.spyOn(global, "fetch").mockResolvedValue(Response.json({ keys: [] }));
+  try {
+    const url = "https://eb.example.com";
+    await createCli().parseAsync(["node", "eb", "login", url, "--api-key-stdin"]);
+    assert.equal(requestHeaders(fetch.mock.calls[0][1]).get("authorization"), "Bearer eb_secret");
+    assert.deepEqual(readConfig(), { url, apiKey: "eb_secret" });
+    assert.doesNotMatch(log.mock.calls.flat().join(" "), /eb_secret/);
+  } finally {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("bundle delete command deletes immediately with --force", async () => {
   const previousFetch = global.fetch;
   const previousLog = console.log;

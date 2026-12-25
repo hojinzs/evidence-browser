@@ -210,6 +210,7 @@ export async function confirmBundleDeletion(
 
   return new Promise((resolve) => {
     const cleanup = () => {
+      input.pause();
       input.off("data", onData);
       input.off("end", onEnd);
     };
@@ -345,10 +346,14 @@ export function registerBundle(program: Command): void {
       const server = resolveServerOptions(opts);
 
       if (!opts.force) {
+        if (!process.stdin.isTTY || !process.stdout.isTTY) {
+          throw new Error(
+            `Refusing to delete bundle "${bundleId}" without confirmation. Re-run with --force.`
+          );
+        }
         const confirmed = await confirmBundleDeletion(workspace, bundleId);
         if (!confirmed) {
-          console.log("Deletion cancelled.");
-          return;
+          throw new Error("Bundle deletion cancelled.");
         }
       }
 
