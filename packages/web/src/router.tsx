@@ -10,7 +10,6 @@ import {
   useNavigate,
 } from "@tanstack/react-router";
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
-import { TanStackRouterDevtools } from "@tanstack/router-devtools";
 import { Check, Copy, Loader2, PackageOpen } from "lucide-react";
 import { AppShell, MobileSidebarTrigger } from "@/components/layout/app-shell";
 import { Header } from "@/components/layout/header";
@@ -35,6 +34,12 @@ import { detectFileType } from "@evidence-browser/shared/files/detect";
 import type { TreeNode } from "@/lib/bundle/types";
 
 const queryClient = new QueryClient();
+
+const TanStackRouterDevtools = import.meta.env.DEV
+  ? React.lazy(async () => ({
+      default: (await import("@tanstack/router-devtools")).TanStackRouterDevtools,
+    }))
+  : null;
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const auth = useAuth();
@@ -107,7 +112,11 @@ function RootLayout() {
         <CheckSetup>
           <Outlet />
         </CheckSetup>
-        <TanStackRouterDevtools position="bottom-right" />
+        {TanStackRouterDevtools && (
+          <React.Suspense fallback={null}>
+            <TanStackRouterDevtools position="bottom-right" />
+          </React.Suspense>
+        )}
       </AuthProvider>
     </QueryClientProvider>
   );
