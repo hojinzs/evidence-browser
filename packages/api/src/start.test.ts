@@ -3,9 +3,8 @@ import { getEnv, resetEnv } from "./config/env";
 import { authRoutes } from "./routes/auth";
 
 vi.mock("./server", () => ({}));
-vi.mock("./lib/auth", () => ({
-  SESSION_COOKIE_NAME: "session",
-  login: async () => ({ signedSessionId: "test-session", user: {} }),
+vi.mock("./lib/auth/login-throttle", () => ({
+  throttledLogin: async () => ({ result: { signedSessionId: "test-session", user: {} } }),
 }));
 
 afterEach(() => {

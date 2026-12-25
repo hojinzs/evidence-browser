@@ -24,6 +24,32 @@ export async function createUser(
   return stmt.get(username, hashed, role) as UserPublic;
 }
 
+export function isSetupTokenConsumed(fingerprint: string): boolean {
+  return !!db().prepare("SELECT 1 FROM consumed_setup_tokens WHERE fingerprint = ?").get(fingerprint);
+}
+
+export async function createFirstAdmin(
+  username: string,
+  plainPassword: string,
+  bypassUsername: string,
+  fingerprint: string
+): Promise<UserPublic | undefined> {
+  const hashed = await hash(plainPassword);
+  // Serialize the checks and both writes after the asynchronous password hash.
+  const database = db();
+  return database.transaction(() => {
+    if (countAdmins({ excludeUsername: bypassUsername }) || isSetupTokenConsumed(fingerprint)) {
+      return undefined;
+    }
+    const user = database.prepare(
+      `INSERT INTO users (username, password, role) VALUES (?, ?, 'admin')
+       RETURNING id, username, role, created_at, updated_at`
+    ).get(username, hashed) as UserPublic;
+    database.prepare("INSERT INTO consumed_setup_tokens (fingerprint) VALUES (?)").run(fingerprint);
+    return user;
+  }).immediate();
+}
+
 export async function verifyPassword(
   plainPassword: string,
   hashedPassword: string

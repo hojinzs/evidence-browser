@@ -53,6 +53,7 @@ const envSchema = z
 
     // Auth
     AUTH_SECRET: z.string().optional().default(defaultAuthSecret),
+    SETUP_TOKEN: z.string().trim().optional(),
     AUTH_BYPASS: booleanFromString,
     AUTH_LOCAL_ENABLED: booleanFromStringWithDefault(true),
 
