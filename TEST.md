@@ -128,15 +128,10 @@ verify:
 
 ### Shared bundle logic (`packages/shared`)
 
-Test at least one valid and one invalid or boundary input. Bundle identifiers
-may use the supported hierarchical format, for example:
-
-```text
-org/repo/pr-42/run-1
-```
-
-Reject traversal and unsafe values such as `..`, empty path segments,
-backslashes, null bytes, and encoded path separators.
+Check that `org-repo-pr-42-run-1` is accepted and `org/repo/pr-42/run-1` is
+rejected. Also verify that IDs containing `..`, backslashes, NUL bytes or
+encoded separators are rejected. At the [bundle ID](README.md#bundle-id)
+length limit, accept 128 lowercase ASCII letters and reject 129.
 
 ### CLI (`packages/cli`)
 

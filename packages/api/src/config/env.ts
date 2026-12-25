@@ -51,6 +51,7 @@ const envSchema = z
 
     // Auth
     AUTH_SECRET: z.string().optional().default("evidence-browser-default-secret-change-me"),
+    SETUP_TOKEN: z.string().trim().optional(),
     AUTH_BYPASS: booleanFromString,
     AUTH_LOCAL_ENABLED: booleanFromStringWithDefault(true),
 

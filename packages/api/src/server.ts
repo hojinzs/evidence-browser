@@ -2,6 +2,7 @@ import { serve } from "@hono/node-server";
 import { getEnv } from "@/config/env";
 import { createApp } from "@/app";
 import { AUTH_BYPASS_WARNING } from "@/lib/auth/bypass";
+import { initializeSetupToken } from "@/lib/auth/setup";
 import { closeDb } from "@/lib/db";
 import { clearBundleCache } from "@/lib/bundle/extractor";
 
@@ -13,6 +14,7 @@ if (env.AUTH_BYPASS) {
 
 async function main() {
   await clearBundleCache();
+  initializeSetupToken();
 
   const server = serve(
     {

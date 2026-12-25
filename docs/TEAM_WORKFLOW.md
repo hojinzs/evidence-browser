@@ -199,7 +199,7 @@ loop:
 Before the team can operate:
 
 1. **Local Evidence Browser runnable**: `npm run dev` succeeds and serves `http://127.0.0.1:3000` (web) with API proxy to `http://127.0.0.1:3001`
-2. **Admin account exists**: run setup wizard at `/setup` on first boot, or `POST /api/setup/admin`
+2. **Admin account exists**. On first boot, use the configured `SETUP_TOKEN` or the one-time token from the API startup log. Enter it at `/setup` or send `setupToken`, `username` and `password` (at least 12 characters) as JSON to `POST /api/setup/admin`.
 3. **Workspace exists**: default slug is `default`; create via setup wizard or admin panel
 4. **`.env.local` is configured**:
    - `AUTH_SECRET` — random 32-byte base64
