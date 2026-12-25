@@ -21,6 +21,8 @@ const numberFromString = (defaultVal: number) =>
     .transform((v) => Number(v))
     .refine((n) => !isNaN(n), "Must be a valid number");
 
+const defaultAuthSecret = "evidence-browser-default-secret-change-me";
+
 const envSchema = z
   .object({
     // Server
@@ -50,7 +52,7 @@ const envSchema = z
     PUBLIC_URL: z.string().url().optional(),
 
     // Auth
-    AUTH_SECRET: z.string().optional().default("evidence-browser-default-secret-change-me"),
+    AUTH_SECRET: z.string().optional().default(defaultAuthSecret),
     AUTH_BYPASS: booleanFromString,
     AUTH_LOCAL_ENABLED: booleanFromStringWithDefault(true),
 
@@ -117,12 +119,9 @@ const envSchema = z
     }
   )
   .refine(
-    (data) => {
-      if (data.NODE_ENV === "production" && data.AUTH_SECRET === "evidence-browser-default-secret-change-me") {
-        return false;
-      }
-      return true;
-    },
+    (data) =>
+      data.NODE_ENV !== "production" ||
+      (data.AUTH_SECRET.trim() !== "" && data.AUTH_SECRET.trim() !== defaultAuthSecret),
     {
       message: "AUTH_SECRET must be explicitly set in production (do not use the default value)",
       path: ["AUTH_SECRET"],
