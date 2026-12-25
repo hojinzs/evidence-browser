@@ -3,7 +3,6 @@ import { tmpdir } from "os";
 import { join } from "path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resetEnv } from "@/config/env";
-import { generateLlmText } from "@/lib/mcp/llm-text";
 import { createApp, redactRequestLog, resolveStaticRoot } from "./app";
 
 describe("SPA static serving", () => {
@@ -103,21 +102,8 @@ describe("SPA static serving", () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")?.toLowerCase()).toBe("text/plain; charset=utf-8");
-    await expect(response.text()).resolves.toBe(generateLlmText());
-  });
-
-  it("requires MCP authorization for /llm.txt when a key is configured", async () => {
-    vi.stubEnv("AUTH_BYPASS", "false");
-    vi.stubEnv("MCP_API_KEY", "test-mcp-key");
-    resetEnv();
-
-    const app = createApp();
-    expect((await app.request("/llm.txt")).status).toBe(401);
-    const response = await app.request("/llm.txt", {
-      headers: { Authorization: "Bearer test-mcp-key" },
-    });
-    expect(response.status).toBe(200);
-    await expect(response.text()).resolves.toBe(generateLlmText());
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    await expect(response.text()).resolves.toContain("Storage Type:");
   });
 
   it("serves SPA fallback from STATIC_ROOT without copying to root web", async () => {

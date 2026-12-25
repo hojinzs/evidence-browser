@@ -7,6 +7,7 @@ import { isAbsolute, join, resolve } from "path";
 import { getEnv } from "@/config/env";
 import { mapAppError } from "@/lib/http-errors";
 import { generateLlmText } from "@/lib/mcp/llm-text";
+import { hasToolAccess } from "@/lib/mcp/server";
 import { authRoutes } from "@/routes/auth";
 import { bundleRoutes, shareBundleRoutes } from "@/routes/bundle";
 import { workspaceRoutes } from "@/routes/workspace";
@@ -14,7 +15,7 @@ import { adminRoutes } from "@/routes/admin";
 import { apiKeyRoutes } from "@/routes/api-keys";
 import { healthRoutes } from "@/routes/health";
 import { setupRoutes } from "@/routes/setup";
-import { checkAuth, mcpRoutes } from "@/routes/mcp";
+import { mcpRoutes, resolveMcpAuthContext } from "@/routes/mcp";
 import { uploadRoutes } from "@/routes/upload";
 
 export function resolveStaticRoot(
@@ -82,12 +83,12 @@ export function createApp() {
   app.route("/api/setup", setupRoutes);
   app.route("/api/mcp", mcpRoutes);
   app.route("/api/upload", uploadRoutes);
-  app.get("/llm.txt", (c) => {
-    const unauthorized = checkAuth(c.req.raw);
-    if (unauthorized) return unauthorized;
+  app.get("/llm.txt", async (c) => {
+    const authContext = await resolveMcpAuthContext(c.req.raw);
+    if (authContext instanceof Response) return authContext;
 
     c.header("Cache-Control", "no-store");
-    return c.text(generateLlmText());
+    return c.text(generateLlmText({ includeStorageDetails: hasToolAccess(authContext, "read") }));
   });
 
   const staticRoot = resolveStaticRoot();

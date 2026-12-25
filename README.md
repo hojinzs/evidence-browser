@@ -310,7 +310,7 @@ GET /llm.txt
 
 Returns the same plain-text guide as the MCP resource `evidence://llm.txt`. It describes the bundle format, storage configuration, upload instructions, size limits, and available API endpoints.
 
-The guide is public by default. When `MCP_API_KEY` is set, send `Authorization: Bearer <token>` with the instance key or a valid scoped `eb_` API key. `AUTH_BYPASS=true` disables this check.
+The guide is public by default. Anonymous callers see the storage type. Only callers with MCP read access see the local path or S3 configuration. When `MCP_API_KEY` is set, send `Authorization: Bearer <token>` with the instance key or a valid scoped `eb_` API key. `AUTH_BYPASS=true` disables this check.
 
 ### MCP Server
 
