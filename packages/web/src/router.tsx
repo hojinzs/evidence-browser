@@ -389,17 +389,15 @@ export function WorkspacePageContent({ ws }: { ws: string }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const workspacesQuery = useQuery({ queryKey: ["workspaces"], queryFn: api.getWorkspaces, enabled: auth.isAuthenticated });
-  const bundlesQuery = useQuery({ queryKey: ["bundles", ws], queryFn: () => api.getBundles(ws), enabled: auth.isAuthenticated });
+  const workspace = workspacesQuery.data?.workspaces.find((item) => item.slug === ws);
+  const bundlesQuery = useQuery({
+    queryKey: ["bundles", ws],
+    queryFn: () => api.getBundles(ws),
+    enabled: auth.isAuthenticated && workspacesQuery.isSuccess && !!workspace,
+  });
   const [bundleError, setBundleError] = React.useState("");
   const [deletingBundleId, setDeletingBundleId] = React.useState<string | null>(null);
   const [loadingDemoBundle, setLoadingDemoBundle] = React.useState(false);
-  const workspace = workspacesQuery.data?.workspaces.find((item) => item.slug === ws);
-
-  React.useEffect(() => {
-    if (!workspacesQuery.isLoading && !workspacesQuery.isError && !workspace) {
-      void navigate({ to: "/" });
-    }
-  }, [navigate, workspace, workspacesQuery.isError, workspacesQuery.isLoading]);
 
   async function refreshWorkspaceBundles() {
     await queryClient.invalidateQueries({ queryKey: ["bundles", ws] });
@@ -446,15 +444,19 @@ export function WorkspacePageContent({ ws }: { ws: string }) {
               {workspace?.description && <p className="mt-1 text-[13px] text-muted-foreground">{workspace.description}</p>}
             </div>
             <div className="h-px flex-1 bg-border" />
-            <Badge variant="neutral">{bundlesQuery.data?.bundles.length ?? 0} bundles</Badge>
+            {workspace && <Badge variant="neutral">{bundlesQuery.data?.bundles.length ?? workspace.bundle_count} bundles</Badge>}
           </div>
           <div className="space-y-8">
-            {workspacesQuery.isError ? (
+            {workspacesQuery.isPending ? (
+              <Card className="p-10 text-center text-muted-foreground">Loading workspace...</Card>
+            ) : workspacesQuery.isError ? (
               <Card className="p-10 text-center">
                 <p className="text-sm font-medium text-foreground">Failed to load workspace</p>
                 <p className="mt-2 text-sm text-muted-foreground">Workspace <span className="font-mono text-foreground">{ws}</span> could not be verified.</p>
                 <p className="mt-2 text-sm text-destructive">{getErrorMessage(workspacesQuery.error, "The workspace list request failed.")}</p>
               </Card>
+            ) : !workspace ? (
+              <Card className="p-10 text-center text-muted-foreground">Workspace not found</Card>
             ) : (
               <>
                 {auth.user?.role === "admin" && <UploadForm workspaceSlug={ws} onUploaded={() => void queryClient.invalidateQueries({ queryKey: ["bundles", ws] })} />}
