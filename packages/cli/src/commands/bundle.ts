@@ -13,7 +13,7 @@ import {
   type TreeNode,
 } from "../lib/api-client";
 import { addServerOptions, resolveServerOptions, type ServerOptionsInput } from "../lib/command-options";
-import { handleCommandError, printJson } from "../lib/output";
+import { formatZipError, handleCommandError, printJson } from "../lib/output";
 
 interface BundleCommandOptions extends ServerOptionsInput {
   file?: string;
@@ -75,20 +75,13 @@ function formatTree(nodes: TreeNode[], prefix = ""): string[] {
   });
 }
 
-function formatValidationError(err: unknown): string {
+function formatValidationError(err: unknown, file?: string): string {
   if (!(err instanceof Error)) return String(err);
 
   if (err.name === "ManifestNotFoundError") {
     return "manifest.json was not found";
   }
-  if (err.name === "ManifestValidationError") {
-    return err.message;
-  }
-  if (err.name === "IndexFileNotFoundError") {
-    return err.message;
-  }
-
-  return err.message;
+  return file ? formatZipError(err.message, file) : err.message;
 }
 
 async function pathExists(filePath: string): Promise<boolean> {
@@ -250,7 +243,7 @@ export function registerBundle(program: Command): void {
         const result = await validateBundleZipFile(absPath);
         console.log(`Bundle is valid: ${result.title}`);
       } catch (err) {
-        handleCommandError(`Bundle validation failed: ${formatValidationError(err)}`);
+        handleCommandError(`Bundle validation failed: ${formatValidationError(err, file)}`);
       }
     });
 

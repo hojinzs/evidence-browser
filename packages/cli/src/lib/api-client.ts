@@ -1,6 +1,7 @@
 import fs from "fs";
 import { createRequire } from "module";
 import path from "path";
+import { formatZipError } from "./output";
 import type { ApiKeyScope, Manifest, TreeNode } from "../vendor/shared";
 
 export type { ApiKeyScope, Manifest, TreeNode } from "../vendor/shared";
@@ -102,7 +103,8 @@ export class ApiError extends Error {
   }
 }
 
-interface SharedUrlBuilders {
+interface SharedHelpers {
+  isValidBundleId(id: string): boolean;
   apiBundleUrl(
     workspace: string,
     bundleId: string,
@@ -112,14 +114,14 @@ interface SharedUrlBuilders {
 
 const nodeRequire = createRequire(__filename);
 
-function loadSharedUrlBuilders(): SharedUrlBuilders {
+function loadSharedHelpers(): SharedHelpers {
   const candidates = ["../vendor/shared", "@evidence-browser/shared"];
 
   for (const candidate of candidates) {
     try {
-      const shared = nodeRequire(candidate) as Partial<SharedUrlBuilders>;
-      if (typeof shared.apiBundleUrl === "function") {
-        return { apiBundleUrl: shared.apiBundleUrl };
+      const shared = nodeRequire(candidate) as Partial<SharedHelpers>;
+      if (typeof shared.apiBundleUrl === "function" && typeof shared.isValidBundleId === "function") {
+        return { apiBundleUrl: shared.apiBundleUrl, isValidBundleId: shared.isValidBundleId };
       }
     } catch (err) {
       const code = typeof err === "object" && err !== null && "code" in err ? err.code : undefined;
@@ -129,14 +131,14 @@ function loadSharedUrlBuilders(): SharedUrlBuilders {
     }
   }
 
-  throw new Error("Shared URL builder module is not available");
+  throw new Error("Shared bundle module is not available");
 }
 
-let sharedUrlBuilders: SharedUrlBuilders | null = null;
+let sharedHelpers: SharedHelpers | null = null;
 
-function getSharedUrlBuilders(): SharedUrlBuilders {
-  sharedUrlBuilders ??= loadSharedUrlBuilders();
-  return sharedUrlBuilders;
+function getSharedHelpers(): SharedHelpers {
+  sharedHelpers ??= loadSharedHelpers();
+  return sharedHelpers;
 }
 
 function buildEndpoint(baseUrl: string, apiPath: string): string {
@@ -147,7 +149,7 @@ function bundleApiPath(
   opts: BundleRequestOptions,
   endpoint: "meta" | "tree" | "file" | "preview"
 ): string {
-  return getSharedUrlBuilders().apiBundleUrl(
+  return getSharedHelpers().apiBundleUrl(
     encodeURIComponent(opts.workspace),
     encodeURIComponent(opts.bundleId),
     endpoint
@@ -172,6 +174,47 @@ async function parseErrorResponse(res: Response): Promise<string> {
   return text;
 }
 
+function networkReason(error: unknown, depth = 0): string | undefined {
+  if (!error || typeof error !== "object" || depth > 5) return;
+  const code = "code" in error ? error.code : error instanceof Error ? error.message : undefined;
+  switch (code) {
+    case "ECONNREFUSED": return "connection refused";
+    case "ECONNRESET": return "connection reset";
+    case "ENOTFOUND":
+    case "EAI_AGAIN": return "could not resolve hostname";
+    case "ETIMEDOUT":
+    case "UND_ERR_CONNECT_TIMEOUT": return "connection timed out";
+    case "ENETUNREACH":
+    case "EHOSTUNREACH": return "host unreachable";
+  }
+  // Node may aggregate failed IPv4 and IPv6 connection attempts.
+  if ("errors" in error && Array.isArray(error.errors)) {
+    for (const child of error.errors) {
+      const reason = networkReason(child, depth + 1);
+      if (reason) return reason;
+    }
+  }
+  if ("cause" in error) return networkReason(error.cause, depth + 1);
+}
+
+async function fetchServer(endpoint: string, init: RequestInit): Promise<Response> {
+  let server: URL;
+  try {
+    server = new URL(endpoint);
+  } catch {
+    throw new Error("Invalid server URL. Provide an HTTP or HTTPS URL.");
+  }
+  if (server.protocol !== "http:" && server.protocol !== "https:") {
+    throw new Error("Invalid server URL. Provide an HTTP or HTTPS URL.");
+  }
+  try {
+    return await fetch(endpoint, init);
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    throw new Error(`Cannot reach ${server.origin}: ${networkReason(error) ?? "network request failed"}`);
+  }
+}
+
 async function request(
   apiPath: string,
   opts: ServerRequestOptions,
@@ -180,7 +223,7 @@ async function request(
   const headers = new Headers(init?.headers);
   headers.set("Authorization", `Bearer ${opts.apiKey}`);
 
-  const res = await fetch(buildEndpoint(opts.url, apiPath), {
+  const res = await fetchServer(buildEndpoint(opts.url, apiPath), {
     ...init,
     headers,
   });
@@ -218,8 +261,20 @@ async function requestVoid(
 export async function uploadBundle(opts: UploadOptions): Promise<UploadResult> {
   const endpoint = buildEndpoint(opts.url, `/api/w/${encodeURIComponent(opts.workspace)}/bundle`);
 
-  const fileBuffer = fs.readFileSync(opts.filePath);
   const filename = path.basename(opts.filePath);
+  const candidate = opts.bundleId ?? filename.replace(/\.zip$/, "");
+  const { isValidBundleId } = getSharedHelpers();
+  if (!isValidBundleId(candidate)) {
+    const lower = candidate.toLowerCase();
+    const hint = lower !== candidate && isValidBundleId(lower) ? ` Try --bundle-id ${lower}` : "";
+    throw new Error(
+      "Invalid bundle ID. Use 1–128 characters, starting with a lowercase letter or digit. " +
+      "Allowed characters are lowercase letters, digits, dot (.), underscore (_) and hyphen (-). " +
+      "No slashes (/) or consecutive dots (..)." + hint
+    );
+  }
+
+  const fileBuffer = fs.readFileSync(opts.filePath);
 
   const form = new FormData();
   form.append("file", new Blob([fileBuffer], { type: "application/zip" }), filename);
@@ -227,7 +282,7 @@ export async function uploadBundle(opts: UploadOptions): Promise<UploadResult> {
     form.append("bundleId", opts.bundleId);
   }
 
-  const res = await fetch(endpoint, {
+  const res = await fetchServer(endpoint, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${opts.apiKey}`,
@@ -237,7 +292,8 @@ export async function uploadBundle(opts: UploadOptions): Promise<UploadResult> {
 
   if (!res.ok) {
     const message = await parseErrorResponse(res);
-    throw new ApiError(res.status, `Upload failed (${res.status}): ${message}`);
+    const detail = res.status === 400 ? formatZipError(message, filename) : message;
+    throw new ApiError(res.status, `Upload failed (${res.status}): ${detail}`);
   }
 
   const data = await res.json() as {

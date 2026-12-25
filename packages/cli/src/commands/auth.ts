@@ -91,11 +91,8 @@ export async function validateApiKey(
     const result = await listApiKeys({ url, apiKey });
     return result.keys;
   } catch (err) {
-    if (err instanceof Error) {
-      if (err instanceof ApiError && err.status === 401) {
-        throw new ApiError(401, "Invalid API key");
-      }
-      throw new Error(`Cannot reach server: ${err.message}`);
+    if (err instanceof ApiError && err.status === 401) {
+      throw new ApiError(401, "Invalid API key");
     }
     throw err;
   }

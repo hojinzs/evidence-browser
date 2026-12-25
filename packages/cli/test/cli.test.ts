@@ -201,6 +201,41 @@ test("listBundles preserves plain text error bodies", async () => {
   }
 });
 
+test("upload explains invalid IDs and suggests only valid lowercase alternatives", async () => {
+  const opts = {
+    url: "https://eb.example.com",
+    apiKey: "eb_upload",
+    workspace: "demo",
+    filePath: "Report-Final.zip",
+  };
+  await assert.rejects(uploadBundle(opts), /1–128.*lowercase letters, digits.*dot.*underscore.*hyphen.*No slashes.*Try --bundle-id report-final$/);
+  await assert.rejects(uploadBundle({ ...opts, bundleId: "Sample" }), /Try --bundle-id sample/);
+  for (const bundleId of ["Bad ID", "a/b", "a..b", "_a", "a".repeat(129)]) {
+    await assert.rejects(uploadBundle({ ...opts, bundleId }), (err) =>
+      err instanceof Error && err.message.includes("Invalid bundle ID") && !err.message.includes("Try")
+    );
+  }
+});
+
+test("upload accepts a valid ID override and names the corrupt ZIP in a server error", async () => {
+  const previousFetch = global.fetch;
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "eb-cli-test-"));
+  const filePath = path.join(tmpDir, "Report.zip");
+  fs.writeFileSync(filePath, "broken");
+  global.fetch = async () => new Response(
+    JSON.stringify({ error: "End of Central Directory Record not found" }), { status: 400 }
+  );
+  try {
+    await assert.rejects(
+      uploadBundle({ url: "https://eb.example.com", apiKey: "eb_upload", workspace: "demo", filePath, bundleId: "report" }),
+      { status: 400, message: "Upload failed (400): Not a valid ZIP file: Report.zip" }
+    );
+  } finally {
+    global.fetch = previousFetch;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
 test("uploadBundle throws ApiError with parsed server status", async () => {
   const previousFetch = global.fetch;
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "eb-cli-test-"));
@@ -862,6 +897,13 @@ test("bundle validate fails for an invalid local zip without server calls", asyn
     );
     assert.equal(exitCode, 1);
     assert.deepEqual(errors, ["Bundle validation failed: manifest.json was not found"]);
+
+    fs.writeFileSync(zipPath, "not a zip");
+    await assert.rejects(
+      createCli().parseAsync(["node", "eb", "bundle", "validate", zipPath]),
+      /process\.exit:1/
+    );
+    assert.equal(errors[1], "Bundle validation failed: Not a valid ZIP file: broken.zip");
   } finally {
     console.error = previousError;
     process.exit = previousExit;
@@ -1471,14 +1513,21 @@ test("validateApiKey throws 'Invalid API key' on 401", async () => {
   }
 });
 
-test("validateApiKey throws 'Cannot reach server' on network error", async () => {
+test("network failures show only the origin and a readable connection reason", async () => {
   const previousFetch = global.fetch;
-  global.fetch = async () => { throw new Error("ECONNREFUSED"); };
+  const server = { url: "https://user:secret@example.com:8443/private", apiKey: "eb_secret" };
+  const opts = { ...server, workspace: "demo" };
+  const refused = Object.assign(new Error("private details"), { code: "ECONNREFUSED" });
+  global.fetch = async () => {
+    throw Object.assign(new TypeError("fetch failed"), { cause: { errors: [refused] } });
+  };
   try {
-    await assert.rejects(
-      validateApiKey("https://example.com", "eb_test"),
-      /Cannot reach server/
-    );
+    const expected = { message: "Cannot reach https://example.com:8443: connection refused" };
+    await assert.rejects(validateApiKey(server.url, server.apiKey), expected);
+    await assert.rejects(listBundles(opts), expected);
+    await assert.rejects(listBundles({ ...opts, url: "bad url" }), /Invalid server URL/);
+    await assert.rejects(listBundles({ ...opts, url: "localhost:3999" }), /Invalid server URL/);
+    await assert.rejects(uploadBundle({ ...opts, filePath: __filename }), expected);
   } finally {
     global.fetch = previousFetch;
   }
@@ -1678,7 +1727,7 @@ test("eb whoami exits with code 1 when the server is unreachable", async () => {
     );
     assert.equal(exitCode, 1);
     assert.ok(lines.some((l) => l.includes("Server:")));
-    assert.deepEqual(errors, ["Cannot reach server: ECONNREFUSED"]);
+    assert.deepEqual(errors, ["Cannot reach https://example.com: connection refused"]);
   } finally {
     restoreEnv("XDG_CONFIG_HOME", previousXdg);
     global.fetch = previousFetch;
