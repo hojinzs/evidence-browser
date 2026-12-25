@@ -9,7 +9,7 @@ description: Create and refresh GitHub pull requests through the host-side githu
 
 Use this skill when creating or updating the PR for the assigned issue.
 
-- **Initial Draft** (WORKFLOW.md Step 2.4): the turn after your first commit, once the assigned branch exists on the remote.
+- **Initial Draft** (WORKFLOW.md Step 2.4): in the same turn as your first commit, immediately after `/push` confirms publication.
 - **Refresh** (WORKFLOW.md Step 2.9): immediately before marking the PR ready, and again on rework cycles before re-handoff.
 
 The worker has no GitHub credentials: `gh pr create` / `gh pr edit` do not work. Every operation below is a `github_graphql` call with the body loaded from a scratch file outside the checkout (`jq -n --rawfile body "$scratch/pr-body.md" …`).
@@ -17,7 +17,7 @@ The worker has no GitHub credentials: `gh pr create` / `gh pr edit` do not work.
 ## Flow
 
 1. Confirm the issue number, repository, base branch (from the workpad), and the assigned branch (`git branch --show-current`).
-2. **Initial Draft only:** verify the branch is on the remote and ahead of the base:
+2. Confirm `/push` succeeded for the current HEAD. For Refresh, verify the PR’s `headRefOid` matches it. For Initial Draft, check the remote ref and comparison:
 
    ```graphql
    query BranchState(
@@ -25,9 +25,13 @@ The worker has no GitHub credentials: `gh pr create` / `gh pr edit` do not work.
      $name: String!
      $base: String!
      $head: String!
+     $ref: String!
    ) {
      repository(owner: $owner, name: $name) {
        id
+       branch: ref(qualifiedName: $ref) {
+         target { oid }
+       }
        ref(qualifiedName: $base) {
          compare(headRef: $head) {
            aheadBy
@@ -38,7 +42,7 @@ The worker has no GitHub credentials: `gh pr create` / `gh pr edit` do not work.
    }
    ```
 
-   (`$base` = `refs/heads/<base>`, `$head` = `<branch>`.) If the ref is missing or `aheadBy == 0`, the previous host push did not land; record the diagnostic in the workpad and retry next turn.
+   (`$base` = `refs/heads/<base>`, `$head` = `<branch>`, `$ref` = `refs/heads/<branch>`.) Require `branch.target.oid` equal to local HEAD and `aheadBy > 0`. For a missing or stale ref, retry `/push` and recheck in this turn. If the published head is not ahead, verify the base and commits before creating a PR. Record any failure in the workpad.
 
 3. Run the smallest meaningful validation for the changed area and capture the exact commands (targeted `npx vitest run <file>` for narrow scopes; the full Completion Bar commands before Refresh).
 4. Draft the body using the template below, then:
@@ -167,5 +171,5 @@ Follow the repository's `.github/pull_request_template.md` when one exists; this
 ## Related Skills
 
 - `/pull` — merge the base branch into the assigned branch when behind (never rebase)
-- `/push` — how the host publishes your commits at turn end
+- `/push` — publish and verify the assigned branch before creating or refreshing the PR
 - `/land` — merge approved PRs after checks and approvals are green

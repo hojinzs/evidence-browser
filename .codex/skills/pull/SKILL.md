@@ -20,7 +20,7 @@ Use this skill to bring the assigned branch up to date with its base branch:
 
 ## Why merge, never rebase
 
-The worker child has no push credentials. The host pushes `$SYMPHONY_ASSIGNED_BRANCH` at the end of every turn and **refuses** the push when `origin/<branch>` is not an ancestor of your local head. A rebase, amend, reset, or squash of commits that are already on the remote makes the push impossible and strands your work. A merge commit keeps history fast-forwardable and keeps prior human approvals valid.
+The worker child has no push credentials. The host **refuses** publication via `/push` when `origin/<branch>` is not an ancestor of your local head. A rebase, amend, reset, or squash of commits that are already on the remote makes the push impossible and strands your work. A merge commit keeps history fast-forwardable and keeps prior human approvals valid.
 
 ## Flow
 
@@ -37,7 +37,7 @@ The worker child has no push credentials. The host pushes `$SYMPHONY_ASSIGNED_BR
    - Resolve them in the worktree, run the relevant validation (Completion Bar for source files; `npm install --package-lock-only` when the lockfile conflicted), then `git add` and `git commit --no-edit`.
    - If you cannot resolve them in this turn, `git merge --abort` before the turn ends — never leave a merge in progress.
    - In a Land cycle, a conflict outside the trivial set is a rework failure: abort and let `/land` classify it.
-6. Verify `git status --porcelain` is empty and `git log --oneline -1` shows the merge commit. The host pushes it at turn end.
+6. Verify `git status --porcelain` is empty and `git log --oneline -1` shows the merge commit. Run `/push` and verify the published merge HEAD.
 7. Record the merge (base SHA merged, conflicts resolved) in the workpad Progress Log.
 
 ## Rules

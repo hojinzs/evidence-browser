@@ -8,11 +8,18 @@ const repoRoot = path.resolve(__dirname, "../../..");
 const sampleBundlePath = path.join(repoRoot, "examples", "sample.zip");
 
 async function seedDefaultWorkspace(request: APIRequestContext) {
+  const status = await request.get("/api/setup/status");
+  expect(status.ok()).toBe(true);
+  if ((await status.json()).hasAdmin) return;
+
   const admin = await request.post("/api/setup/admin", {
-    data: { username: `setup-${Date.now()}`, password: "password123" },
+    data: {
+      username: `setup-${Date.now()}`,
+      password: "oidc-test-password",
+      setupToken: process.env.OIDC_TEST_SETUP_TOKEN,
+    },
   });
-  expect([200, 403]).toContain(admin.status());
-  if (admin.status() === 403) return;
+  expect(admin.status()).toBe(200);
 
   const workspace = await request.post("/api/setup/workspace", {
     data: {
