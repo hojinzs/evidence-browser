@@ -26,7 +26,7 @@ Work unattended. Do not ask humans for follow-up. Stop only on a genuine blocker
 - Never hardcode `main` for branch-freshness checks — always use the PR's actual base branch (it may be an Epic working branch).
 - **Squash merge only** for this repository.
 - Record every merge attempt, blocker, and outcome in the Land cycle workpad comment.
-- Treat a Project status transition as the final lifecycle mutation for the Land turn. Before requesting it, finish the pre-flight/merge decision, write its exact evidence, reason, and policy-authored `comment_body` into the workpad Validation/Progress Log, then send the body through `/gh-project`. The orchestrator publishes it only after confirmed readback; do not post a duplicate status comment or correction comment. A confirmed transition out of `Land` makes the issue non-active, and the worker stops immediately afterward.
+- For every Land exit, record the decision, evidence, reason and prepared status body in the workpad first. Request only `type`, `expected_state`, `target_state` and `reason` through `/gh-project`. Only after HTTP success, `ok: true`, `outcome: confirmed` and exact target-state readback, publish the prepared issue comment through `github_graphql` (`addComment`) and append the workpad line. Otherwise record the failure without a status comment.
 
 ## Required Context
 
@@ -113,7 +113,7 @@ query LandContext($owner: String!, $name: String!, $number: Int!) {
 Run this guard immediately after loading Required Context and before every pre-flight check or failure classification:
 
 1. Read the linked PR's `state`, `merged`, and `mergeCommit`.
-2. If `state` is `MERGED`, skip approval, CI, branch freshness, changeset, mergeability, and every failure classification. Record the merged commit SHA and changeset path (if any) in the Land workpad, prepare the `Land` → `Done` body, transition through `/gh-project`, and exit.
+2. If `state` is `MERGED`, skip approval, CI, branch freshness, changeset, mergeability, and every failure classification. Record the merged commit SHA and changeset path (if any) in the Land workpad, prepare the `Land` → `Done` body, transition through `/gh-project`, and publish only after confirmation.
 3. Never transition a merged PR's issue to `Ready`, even if its deleted head branch makes a later freshness or mergeability check fail.
 
 ## Pre-flight Checks
@@ -161,19 +161,19 @@ All must pass before merging. If any fails, record the failure in the workpad an
 
 4. Delete the head branch: `repository { ref(qualifiedName: "refs/heads/<head>") { id } }` then `deleteRef(input: { refId })`. A failure to delete is recorded but is not a blocker.
 5. Update the Land cycle workpad's `### Validation` and `### Progress Log` sections with merge commit SHA, changeset path (if any), timestamp from `date -u`, and the exact `Land → Done` reason. Complete all Land-cycle evidence before the tracker transition.
-6. Prepare the `🔁 Status: Land → Done` body (cycle close: land) and include it as `comment_body` in the `/gh-project` request.
-7. Transition the issue to `Done` via `/gh-project` as the last action of the turn. If the response is not confirmed, record the failure in the workpad and do not publish a correction status comment.
+6. Prepare and record the `🔁 Status: Land → Done` body (cycle close: land), then request `Done` through `/gh-project`.
+7. After confirmed readback, publish the body and log the transition as described above.
 
 ## Failure Handling
 
-1. **Merged-PR precedence is always first.** Re-read the linked PR's `state` before classifying a failure. If it is `MERGED`, discard the pending failure classification, record the merge commit SHA, transition `Land` → `Done` through `/gh-project`, and exit. A deleted head branch is not rework after merge.
+1. **Merged-PR precedence is always first.** Re-read the linked PR's `state` before classifying a failure. If it is `MERGED`, discard the pending failure classification, record the merge commit SHA, transition `Land` → `Done` through `/gh-project`, and publish only after confirmation. A deleted head branch is not rework after merge.
 2. Record the exact failure (operation, response excerpt, head SHA, timestamp) in the workpad `### Progress Log`.
 3. If immediately recoverable in this run (branch behind → server-side update; trivial conflict → `/pull` merge and end the turn so the host pushes), do so and re-run the merged guard plus pre-flight from scratch.
-4. Do not retry a non-recoverable Land pre-flight failure on later turns. First write its concrete classification, response excerpt, timestamp, exact transition reason, and `comment_body` into the workpad; then close the Land cycle after the orchestrator confirms the transition readback.
+4. Do not retry a non-recoverable Land pre-flight failure on later turns. First write its concrete classification, response excerpt, timestamp, exact transition reason, and prepared status body into the workpad. Follow the transition and publication rules above to close the Land cycle.
 5. **Required CI pending or registering** — keep `Land` and wait inside this turn per Pre-flight step 5. When checks complete, restart the merged guard and all pre-flight checks. A failed required check is a rework failure; a green result proceeds to merge.
-6. **Approval or other external wait-only failure** — no valid human `APPROVED` review on the current head (per Pre-flight step 1), a dismissed approval, `mergeStateStatus: BLOCKED` by a protection rule the worker cannot satisfy, or a CI wait that exceeded the limits: prepare a status body naming the concrete gate that failed, the head SHA it was evaluated against, and what a human must do; send it as `comment_body` while transitioning `Land` → `In review` via `/gh-project`. This is not a `⛔ Blocker`.
-7. **Rework failure** — failed required CI, a source-file merge conflict (`mergeable: CONFLICTING` outside the trivial set), missing labeled Changeset, unresolved actionable review feedback, or another PR/code condition the worker can address: prepare a status body with reason `Land-return rework: <cause>`, then transition `Land` → `Ready` via `/gh-project` with that body. The Ready-return rework guard opens the next work cycle and routes the item to `In progress`.
-8. **External or permission blocker** — missing required context, authentication/board failure, or an external dependency the worker cannot resolve: write a `⛔ Blocker` comment with what · why · how to unblock, prepare a status body stating the unblock condition, then transition `Land` → `Backlog` via `/gh-project` with that body.
+6. **Approval or other external wait-only failure** — no valid human `APPROVED` review on the current head (per Pre-flight step 1), a dismissed approval, `mergeStateStatus: BLOCKED` by a protection rule the worker cannot satisfy, or a CI wait that exceeded the limits: prepare a status body naming the concrete gate that failed, the head SHA it was evaluated against, and what a human must do. Transition `Land` → `In review` via `/gh-project` and publish the body only after confirmation. This is not a `⛔ Blocker`.
+7. **Rework failure** — failed required CI, a source-file merge conflict (`mergeable: CONFLICTING` outside the trivial set), missing labeled Changeset, unresolved actionable review feedback, or another PR/code condition the worker can address: prepare a status body with reason `Land-return rework: <cause>`, then transition `Land` → `Ready` via `/gh-project` and publish the body only after confirmation. The Ready-return rework guard opens the next work cycle and routes the item to `In progress`.
+8. **External or permission blocker** — missing required context, authentication/board failure, or an external dependency the worker cannot resolve: write a `⛔ Blocker` comment with what · why · how to unblock, prepare a status body stating the unblock condition, then transition `Land` → `Backlog` via `/gh-project` and publish the body only after confirmation.
 
 ## Guardrails
 
