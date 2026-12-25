@@ -288,9 +288,9 @@ fixture-unicode.zip
 #### AC-01: 미인증 사용자 접근 차단 (US-01)
 
 - **Given** AUTH_BYPASS=false이고 사용자가 로그인하지 않은 상태
-- **When** `/b/sample/test-run` 에 접근한다
+- **When** `/w/sample/b/test-run` 에 접근한다
 - **Then** `/login` 페이지로 리다이렉트된다
-- **검증**: curl로 `/b/sample/test-run` 요청 → 302 + Location: /login
+- **검증**: curl로 `/w/sample/b/test-run` 요청 → 302 + Location: /login
 
 #### AC-02: 미인증 사용자 API 접근 차단 (US-01)
 
@@ -302,7 +302,7 @@ fixture-unicode.zip
 #### AC-03: 인증 바이패스 모드 (개발용)
 
 - **Given** AUTH_BYPASS=true이고 NODE_ENV=development
-- **When** `/b/sample/test-run` 에 접근한다
+- **When** `/w/sample/b/test-run` 에 접근한다
 - **Then** 로그인 없이 bundle을 볼 수 있다
 - **검증**: dev 모드 실행 후 브라우저에서 바로 접근 가능
 
@@ -329,7 +329,7 @@ fixture-unicode.zip
 #### AC-10: 유효한 bundle 로딩 — Local FS (US-02)
 
 - **Given** STORAGE_TYPE=local, `data/bundles/sample/test-run.zip`이 존재
-- **When** `/b/sample/test-run` 에 접근한다
+- **When** `/w/sample/b/test-run` 에 접근한다
 - **Then** bundle이 로딩되고 index.md 내용이 렌더링된다
 - **Fixture**: fixture-basic
 - **검증**: 페이지에 manifest의 title과 index.md 렌더링 결과가 표시됨
@@ -337,7 +337,7 @@ fixture-unicode.zip
 #### AC-11: 유효한 bundle 로딩 — S3/MinIO (US-02)
 
 - **Given** STORAGE_TYPE=s3, MinIO의 `evidence-test` 버킷에 `sample/test-run.zip`이 존재
-- **When** `/b/sample/test-run` 에 접근한다
+- **When** `/w/sample/b/test-run` 에 접근한다
 - **Then** bundle이 로딩되고 index.md 내용이 렌더링된다
 - **Fixture**: fixture-basic (MinIO에 업로드)
 - **검증**: Local FS와 동일한 결과
@@ -345,17 +345,16 @@ fixture-unicode.zip
 #### AC-12: 존재하지 않는 bundle 접근
 
 - **Given** 스토리지에 해당 bundle이 없음
-- **When** `/b/nonexistent/bundle` 에 접근한다
+- **When** `/w/sample/b/nonexistent` 에 접근한다
 - **Then** 404 페이지가 표시된다 (의미 있는 에러 메시지 포함)
 - **검증**: 404 상태 코드 + "Bundle을 찾을 수 없습니다" 메시지
 
-#### AC-13: 슬래시 포함 bundle ID
+#### AC-13: Bundle ID validation
 
-- **Given** bundle ID가 `org/repo/pr-182/run-1`
-- **When** `/b/org/repo/pr-182/run-1` 에 접근한다
-- **Then** 올바르게 파싱되어 bundle이 로딩된다
-- **Fixture**: fixture-basic을 `org/repo/pr-182/run-1.zip` 경로에 배치
-- **검증**: URL segments가 정확히 파싱됨
+- **Given** an authenticated uploader and the fixture-basic ZIP
+- **When** the uploader sets `bundleId` to `org-repo-pr-182-run-1` in workspace `sample`
+- **Then** the bundle opens at `/w/sample/b/org-repo-pr-182-run-1`
+- **Negative case** Uploading the same ZIP with `bundleId` set to `org/repo/pr-182/run-1` returns HTTP 400 (`Invalid bundleId`).
 
 #### AC-14: Bundle 캐시 동작
 
@@ -850,16 +849,16 @@ cp .env.test.local .env.local
 npm run dev
 ```
 
-- http://localhost:3000/b/sample/basic → fixture-basic
-- http://localhost:3000/b/sample/deep → fixture-deep
-- http://localhost:3000/b/sample/large-tree → fixture-large-tree
-- http://localhost:3000/b/sample/markdown-rich → fixture-markdown-rich
-- http://localhost:3000/b/sample/security → fixture-security
-- http://localhost:3000/b/sample/unicode → fixture-unicode
-- http://localhost:3000/b/sample/invalid-manifest → fixture-invalid-manifest
-- http://localhost:3000/b/sample/no-manifest → fixture-no-manifest
-- http://localhost:3000/b/sample/no-index → fixture-no-index
-- http://localhost:3000/b/sample/binary → fixture-binary
+- http://localhost:3000/w/sample/b/basic → fixture-basic
+- http://localhost:3000/w/sample/b/deep → fixture-deep
+- http://localhost:3000/w/sample/b/large-tree → fixture-large-tree
+- http://localhost:3000/w/sample/b/markdown-rich → fixture-markdown-rich
+- http://localhost:3000/w/sample/b/security → fixture-security
+- http://localhost:3000/w/sample/b/unicode → fixture-unicode
+- http://localhost:3000/w/sample/b/invalid-manifest → fixture-invalid-manifest
+- http://localhost:3000/w/sample/b/no-manifest → fixture-no-manifest
+- http://localhost:3000/w/sample/b/no-index → fixture-no-index
+- http://localhost:3000/w/sample/b/binary → fixture-binary
 
 ### Step 5: MinIO S3 모드 테스트
 
@@ -874,15 +873,15 @@ npm run dev
 
 ```bash
 # Path traversal
-curl -v http://localhost:3000/api/bundle/sample%2Fbasic/file?path=../../../etc/passwd
+curl -v http://localhost:3000/api/w/sample/bundles/basic/file?path=../../../etc/passwd
 # → 400 또는 403
 
 # 미인증 접근 (AUTH_BYPASS=false로 변경 후)
-curl -v http://localhost:3000/api/bundle/sample%2Fbasic/meta
+curl -v http://localhost:3000/api/w/sample/bundles/basic/meta
 # → 401
 
 # CSP 헤더
-curl -I http://localhost:3000/api/bundle/sample%2Fbasic/file?path=logs/app.log
+curl -I http://localhost:3000/api/w/sample/bundles/basic/file?path=logs/app.log
 # → Content-Security-Policy: script-src 'none'
 ```
 

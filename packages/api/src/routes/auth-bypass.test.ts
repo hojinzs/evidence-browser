@@ -52,6 +52,7 @@ describe("AUTH_BYPASS", () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     if (originalAuthBypass === undefined) {
       delete process.env.AUTH_BYPASS;
     } else {
@@ -168,10 +169,12 @@ describe("AUTH_BYPASS", () => {
       hasWorkspace: false,
     });
 
+    vi.stubEnv("SETUP_TOKEN", "test-setup-token");
+    resetEnv();
     const admin = await app.request("/api/setup/admin", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username: "admin", password: "password123" }),
+      body: JSON.stringify({ username: "admin", password: "password1234", setupToken: "test-setup-token" }),
     });
 
     expect(admin.status).toBe(200);

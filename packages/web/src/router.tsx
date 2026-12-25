@@ -398,17 +398,15 @@ export function WorkspacePageContent({ ws }: { ws: string }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const workspacesQuery = useQuery({ queryKey: ["workspaces"], queryFn: api.getWorkspaces, enabled: auth.isAuthenticated });
-  const bundlesQuery = useQuery({ queryKey: ["bundles", ws], queryFn: () => api.getBundles(ws), enabled: auth.isAuthenticated });
+  const workspace = workspacesQuery.data?.workspaces.find((item) => item.slug === ws);
+  const bundlesQuery = useQuery({
+    queryKey: ["bundles", ws],
+    queryFn: () => api.getBundles(ws),
+    enabled: auth.isAuthenticated && workspacesQuery.isSuccess && !!workspace,
+  });
   const [bundleError, setBundleError] = React.useState("");
   const [deletingBundleId, setDeletingBundleId] = React.useState<string | null>(null);
   const [loadingDemoBundle, setLoadingDemoBundle] = React.useState(false);
-  const workspace = workspacesQuery.data?.workspaces.find((item) => item.slug === ws);
-
-  React.useEffect(() => {
-    if (!workspacesQuery.isLoading && !workspacesQuery.isError && !workspace) {
-      void navigate({ to: "/" });
-    }
-  }, [navigate, workspace, workspacesQuery.isError, workspacesQuery.isLoading]);
 
   async function refreshWorkspaceBundles() {
     await queryClient.invalidateQueries({ queryKey: ["bundles", ws] });
@@ -455,15 +453,19 @@ export function WorkspacePageContent({ ws }: { ws: string }) {
               {workspace?.description && <p className="mt-1 text-[13px] text-muted-foreground">{workspace.description}</p>}
             </div>
             <div className="h-px flex-1 bg-border" />
-            <Badge variant="neutral">{bundlesQuery.data?.bundles.length ?? 0} bundles</Badge>
+            {workspace && <Badge variant="neutral">{bundlesQuery.data?.bundles.length ?? workspace.bundle_count} bundles</Badge>}
           </div>
           <div className="space-y-8">
-            {workspacesQuery.isError ? (
+            {workspacesQuery.isPending ? (
+              <Card className="p-10 text-center text-muted-foreground">Loading workspace...</Card>
+            ) : workspacesQuery.isError ? (
               <Card className="p-10 text-center">
                 <p className="text-sm font-medium text-foreground">Failed to load workspace</p>
                 <p className="mt-2 text-sm text-muted-foreground">Workspace <span className="font-mono text-foreground">{ws}</span> could not be verified.</p>
                 <p className="mt-2 text-sm text-destructive">{getErrorMessage(workspacesQuery.error, "The workspace list request failed.")}</p>
               </Card>
+            ) : !workspace ? (
+              <Card className="p-10 text-center text-muted-foreground">Workspace not found</Card>
             ) : (
               <>
                 {auth.user?.role === "admin" && <UploadForm workspaceSlug={ws} onUploaded={() => void queryClient.invalidateQueries({ queryKey: ["bundles", ws] })} />}
@@ -1239,6 +1241,7 @@ export function SetupPage() {
   const [loading, setLoading] = React.useState(false);
   const [username, setUsername] = React.useState("admin");
   const [password, setPassword] = React.useState("");
+  const [setupToken, setSetupToken] = React.useState("");
   const [passwordConfirm, setPasswordConfirm] = React.useState("");
   const [wsSlug, setWsSlug] = React.useState("default");
   const [wsName, setWsName] = React.useState("Default");
@@ -1246,11 +1249,15 @@ export function SetupPage() {
   const [storageResult, setStorageResult] = React.useState<{ ok: boolean; storageType?: string; bundleCount?: number; error?: string } | null>(null);
 
   async function handleCreateAdmin() {
+    if (!setupToken.trim()) { setError("Enter the setup token"); return; }
     if (password !== passwordConfirm) { setError("Passwords do not match"); return; }
-    if (password.length < 4) { setError("Password must be at least 4 characters"); return; }
+    if (Array.from(password).length < 12) { setError("Password must be at least 12 characters"); return; }
     setError(""); setLoading(true);
     try {
-      await api.setupAdmin(username, password);
+      await api.setupAdmin(username, password, setupToken);
+      setSetupToken("");
+      setPassword("");
+      setPasswordConfirm("");
       await queryClient.invalidateQueries({ queryKey: ["auth", "me"] });
       setStep("storage");
     } catch (err) {
@@ -1366,16 +1373,32 @@ export function SetupPage() {
                 <p className="text-sm font-medium">Create an admin account</p>
                 <div className="space-y-3">
                   <div className="space-y-1">
+                    <label htmlFor="setup-token" className="text-sm">Setup token</label>
+                    <input
+                      id="setup-token"
+                      type="password"
+                      autoComplete="off"
+                      required
+                      aria-describedby="setup-token-help"
+                      value={setupToken}
+                      onChange={(e) => setSetupToken(e.target.value)}
+                      className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm transition-colors duration-150 focus:border-primary focus:outline-none focus:ring-3 focus:ring-ring"
+                    />
+                    <p id="setup-token-help" className="text-xs text-muted-foreground">
+                      Use the token from the server startup logs or the configured SETUP_TOKEN.
+                    </p>
+                  </div>
+                  <div className="space-y-1">
                     <label htmlFor="setup-username" className="text-sm">Username</label>
                     <input id="setup-username" value={username} onChange={(e) => setUsername(e.target.value)} className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
                   </div>
                   <div className="space-y-1">
                     <label htmlFor="setup-password" className="text-sm">Password</label>
-                    <input id="setup-password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
+                    <input id="setup-password" type="password" autoComplete="new-password" minLength={12} placeholder="At least 12 characters" value={password} onChange={(e) => setPassword(e.target.value)} className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
                   </div>
                   <div className="space-y-1">
                     <label htmlFor="setup-password-confirm" className="text-sm">Confirm password</label>
-                    <input id="setup-password-confirm" type="password" value={passwordConfirm} onChange={(e) => setPasswordConfirm(e.target.value)} className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
+                    <input id="setup-password-confirm" type="password" autoComplete="new-password" value={passwordConfirm} onChange={(e) => setPasswordConfirm(e.target.value)} className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
                   </div>
                 </div>
                 {error && <p className="text-sm text-destructive">{error}</p>}
