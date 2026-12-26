@@ -165,7 +165,7 @@
   }
 
   @media (width < 64rem), (any-pointer: coarse) {
-    .prose li > a:only-child {
+    .prose li[data-link-only] > a {
       @apply inline-block min-h-11 py-2;
     }
   }

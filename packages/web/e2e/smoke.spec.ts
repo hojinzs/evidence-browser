@@ -61,7 +61,7 @@ test.describe("touch layouts", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
 
   test("admin navigation keeps the page heading near the top and follows history", async ({ page }) => {
-    await page.goto("/admin/users");
+    await page.goto("/admin/users/");
     const navigation = page.getByRole("combobox", { name: "Admin navigation" });
     const heading = page.getByRole("heading", { name: "Users", exact: true });
     for (const width of [360, 390, 768]) {
@@ -70,6 +70,11 @@ test.describe("touch layouts", () => {
       await expect(heading).toBeVisible();
       expect((await heading.boundingBox())?.y).toBeLessThan(844 / 3);
     }
+
+    await navigation.selectOption({ label: "Overview" });
+    await expect(page).toHaveURL(/\/admin$/);
+    await page.goBack();
+    await expect(navigation).toHaveValue("/admin/users");
 
     await navigation.selectOption({ label: "Storage / System" });
     await expect(page).toHaveURL(/\/admin\/system$/);
@@ -93,6 +98,7 @@ test.describe("touch layouts", () => {
     await expectTouchTarget(page.getByRole("link", { name: "Settings" }));
     await expectTouchTarget(page.getByRole("button", { name: "Sign out" }));
     await expectTouchTarget(page.getByRole("button", { name: "Toggle sidebar" }));
+    await expectTouchTarget(page.getByRole("button", { name: "Copy share link" }));
     await expectTouchTarget(page.getByRole("link", { name: "Application log" }));
   });
 });

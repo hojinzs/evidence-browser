@@ -18,7 +18,7 @@ test.beforeEach(async ({ page }) => {
 
 for (const { path, heading, value, actions } of [
   { path: "/settings", heading: "Name", value: keyName, actions: ["Delete key"] },
-  { path: "/admin/users", heading: "Username", value: username, actions: ["Demote"] },
+  { path: "/admin/users", heading: "Username", value: username, actions: ["Demote", `Delete ${username}`] },
   { path: "/admin/workspaces", heading: "Name", value: workspaceName, actions: [`Edit ${workspaceName}`, `Delete ${workspaceName}`] },
   { path: "/admin/api-keys", heading: "Owner", value: username, actions: ["Delete key"] },
 ]) {
@@ -37,7 +37,13 @@ for (const { path, heading, value, actions } of [
         if (["auto", "scroll"].includes(getComputedStyle(el).overflowX)) el.scrollLeft = el.scrollWidth;
       });
       for (const name of actions) {
-        await expect(card.getByRole("button", { name, exact: true })).toBeInViewport({ ratio: 1 });
+        const action = card.getByRole("button", { name, exact: true });
+        await expect(action).toBeInViewport({ ratio: 1 });
+        if (width < 1024 && name !== "Demote") {
+          const box = await action.boundingBox();
+          expect(box?.width).toBeGreaterThanOrEqual(40);
+          expect(box?.height).toBeGreaterThanOrEqual(40);
+        }
       }
       if (path === "/admin/workspaces") {
         await card.getByRole("button", { name: `Edit ${workspaceName}` }).click();

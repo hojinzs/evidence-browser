@@ -39,6 +39,11 @@ interface MarkdownViewerProps {
 
 export function MarkdownViewer({ content, workspaceSlug, bundleId, shareToken, currentFilePath }: MarkdownViewerProps) {
   const components: Components = {
+    li({ node, ...props }) {
+      const child = node?.children.length === 1 ? node.children[0] : undefined;
+      const linkOnly = child?.type === "element" && child.tagName === "a";
+      return <li {...props} data-link-only={linkOnly || undefined} />;
+    },
     a({ href, children, ...props }) {
       if (!href) return <a {...props}>{children}</a>;
       if (href.startsWith("http://") || href.startsWith("https://")) {

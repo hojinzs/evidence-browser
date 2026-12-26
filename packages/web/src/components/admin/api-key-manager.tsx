@@ -148,7 +148,7 @@ export function ApiKeyManager({ initialKeys, users }: ApiKeyManagerProps) {
               <span className="truncate text-[13px] text-muted-foreground">{formatDate(key.last_used_at)}</span>
               <span className="truncate text-[13px] text-muted-foreground">{formatDate(key.created_at)}</span>
               <div className="flex justify-end">
-                <Button variant="ghost" size="sm" onClick={() => handleDelete(key.id)} aria-label="Delete key">
+                <Button variant="ghost" size="icon-sm" onClick={() => handleDelete(key.id)} aria-label="Delete key">
                   <Trash2 className="size-4 text-destructive" />
                 </Button>
               </div>

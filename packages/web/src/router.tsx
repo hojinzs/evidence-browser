@@ -679,6 +679,7 @@ function CopyShareLinkButton({ ws, bundleId }: { ws: string; bundleId: string })
       type="button"
       variant={isCopied ? "secondary" : "outline"}
       size="sm"
+      className="max-lg:min-h-11 max-lg:min-w-11 any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11"
       onClick={() => void handleCopy()}
       disabled={state === "copying"}
       aria-label="Copy share link"
@@ -808,9 +809,11 @@ function AdminShell({ children }: { children: React.ReactNode }) {
   ];
 
   function isAdminPathActive(href: string) {
-    if (href === "/admin") return location.pathname === "/admin";
+    if (href === "/admin") return location.pathname === "/admin" || location.pathname === "/admin/";
     return location.pathname === href || location.pathname.startsWith(`${href}/`);
   }
+
+  const activeHref = navGroups.flatMap((group) => group.items).find((item) => isAdminPathActive(item.href))?.href;
 
   return (
     <RequireAuth>
@@ -829,7 +832,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
                           key={item.href}
                           label={item.label}
                           href={item.href}
-                          active={item.href.startsWith("/admin") ? isAdminPathActive(item.href) : false}
+                          active={item.href === activeHref}
                         />
                       ))}
                     </nav>
@@ -841,7 +844,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
               <select
                 aria-label="Admin navigation"
                 className="mb-4 h-11 w-full rounded-lg border border-border bg-sidebar px-3 text-base text-foreground transition-colors duration-150 focus:border-primary focus:ring-3 focus:ring-ring lg:hidden"
-                value={location.pathname}
+                value={activeHref}
                 onChange={(event) => void navigate({ to: event.currentTarget.value })}
               >
                 {navGroups.map((group) => (

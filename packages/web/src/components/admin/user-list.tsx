@@ -100,7 +100,7 @@ export function UserList({ users }: UserListProps) {
               <Badge variant="green">active</Badge>
               <span className="truncate text-[13px] text-muted-foreground">{formatDate(user.created_at)}</span>
               <span className="truncate text-[13px] text-muted-foreground">{formatDate(user.updated_at)}</span>
-              <div className="flex justify-end gap-2">
+              <div className="flex items-center justify-end gap-2">
                 <Button
                   variant="ghost"
                   size="sm"
@@ -109,7 +109,7 @@ export function UserList({ users }: UserListProps) {
                 >
                   {user.role === "admin" ? "Demote" : "Promote"}
                 </Button>
-                <Button variant="ghost" size="sm" onClick={() => handleDelete(user.id)}>
+                <Button variant="ghost" size="icon-sm" onClick={() => handleDelete(user.id)} aria-label={`Delete ${user.username}`}>
                   <Trash2 className="size-4 text-destructive" />
                 </Button>
               </div>

@@ -98,7 +98,7 @@ export function WorkspaceManager({ workspaces }: WorkspaceManagerProps) {
   return (
     <div className="space-y-3">
       <Card className="@container overflow-x-auto p-0">
-        <div className="grid min-w-min grid-cols-[minmax(10rem,1fr)_180px_180px_180px_180px_120px_80px] border-b border-border bg-white/3 px-4 py-3 text-xs lg:text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
+        <div className="grid min-w-min grid-cols-[minmax(10rem,1fr)_180px_180px_180px_180px_120px_92px] border-b border-border bg-white/3 px-4 py-3 text-xs lg:text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
           <span>Name</span>
           <span>Slug</span>
           <span>Bundles</span>
@@ -112,7 +112,7 @@ export function WorkspaceManager({ workspaces }: WorkspaceManagerProps) {
         ) : (
           workspaces.map((workspace) => (
             <div key={workspace.id} className="min-w-min border-b border-border last:border-b-0">
-              <div className="grid min-w-min grid-cols-[minmax(10rem,1fr)_180px_180px_180px_180px_120px_80px] items-center px-4 py-3">
+              <div className="grid min-w-min grid-cols-[minmax(10rem,1fr)_180px_180px_180px_180px_120px_92px] items-center px-4 py-3">
                 <span className="wrap-anywhere pr-3 text-[14px]">{workspace.name}</span>
                 <span className="truncate font-mono text-[13px] text-muted-foreground">{workspace.slug}</span>
                 <span className="truncate text-[13px] text-muted-foreground">{workspace.bundle_count}</span>
@@ -126,7 +126,7 @@ export function WorkspaceManager({ workspaces }: WorkspaceManagerProps) {
                   <Button
                     type="button"
                     variant="ghost"
-                    size="sm"
+                    size="icon-sm"
                     onClick={() => handleDelete(workspace.id)}
                     aria-label={`Delete ${workspace.name}`}
                   >
