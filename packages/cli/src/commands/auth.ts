@@ -49,14 +49,15 @@ export function promptSecret(question: string): Promise<string> {
     };
 
     const onData = (char: string) => {
-      switch (char) {
-        case "\r":
-        case "\n":
-          cleanup();
-          process.stdout.write("\n");
-          resolve(value);
-          break;
+      // A terminal can deliver the pasted key and its line ending together.
+      if (/[\r\n]$/.test(char)) {
+        cleanup();
+        process.stdout.write("\n");
+        resolve((value + char).trim());
+        return;
+      }
 
+      switch (char) {
         case "":
           cleanup();
           process.stdout.write("\n");

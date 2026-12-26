@@ -195,9 +195,15 @@ POST /api/w/:ws/bundle (multipart/form-data)
   | deriveAndValidateBundleId
   | write temp ZIP
   | validateBundleZip from packages/shared/src/bundle/validate-zip.ts
-  | storage.putBundle
-  ` createBundle row
+  | storage.putBundle under a unique key
+  | for an existing ID with ?replace=true, extract the staged ZIP
+  ` insert a new row or update the existing row if its storage key still matches
 ```
+
+Authenticated uploads reject duplicates unless the caller requests replacement.
+Signed uploads always reject duplicates. Replacement keeps the row referenced
+by share tokens. After the switch, the server attempts to remove the old ZIP.
+If staging or the update fails, it cleans up the unused ZIP instead.
 
 The manifest schema requires:
 

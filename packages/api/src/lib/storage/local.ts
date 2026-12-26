@@ -81,9 +81,8 @@ export class LocalFSAdapter implements StorageAdapter {
 
     while (currentPath.startsWith(base + path.sep)) {
       try {
-        const entries = await fs.promises.readdir(currentPath);
-        if (entries.length > 0) return;
-        await fs.promises.rm(currentPath, { recursive: true, force: false });
+        // A concurrent upload may create an object while cleanup is running.
+        await fs.promises.rmdir(currentPath);
       } catch (error) {
         const code = (error as NodeJS.ErrnoException).code;
         if (code === "ENOTEMPTY" || code === "ENOENT") return;

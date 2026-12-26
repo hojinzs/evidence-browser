@@ -87,7 +87,7 @@ Example:
 ## Bundle ID & Storage Key
 
 Bundles are organized under workspaces:
-  Storage key: {workspace-slug}/{bundleId}.zip
+  New uploads use {workspace-slug}/{bundleId}~{uuid}.zip. Use the bundle ID for API requests.
   URL: /w/{workspace-slug}/b/{bundleId}
 
 ## Upload

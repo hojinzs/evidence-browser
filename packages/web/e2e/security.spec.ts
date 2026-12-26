@@ -271,7 +271,7 @@ test.describe("security and upload edge cases", () => {
     await expect(uploadResponse.json()).resolves.toMatchObject({
       bundle: {
         bundle_id: bundleId,
-        storage_key: `${workspaceSlug}/${bundleId}`,
+        storage_key: expect.stringMatching(new RegExp(`^${workspaceSlug}/${bundleId}~[a-f0-9-]{36}$`)),
         title: "Security Fixture",
       },
     });
