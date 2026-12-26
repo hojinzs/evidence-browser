@@ -1,7 +1,7 @@
 import path from "node:path";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
-import { type APIRequestContext, type Locator, expect, test } from "@playwright/test";
+import { type APIRequestContext, type Locator, type Route, expect, test } from "@playwright/test";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "../../..");
@@ -49,6 +49,33 @@ test("uploads and renders a fixture bundle", async ({ page, request }) => {
   await expect(page.getByText("Nested report details")).toBeVisible();
   await expect(page.getByRole("button", { name: "Open TanStack Router Devtools" })).toHaveCount(0);
   expect(devtoolsRequests).toEqual([]);
+});
+
+test("direct workspace navigation survives auth startup and matches index navigation", async ({ page, request }) => {
+  const ids = ["first", "second"];
+  const workspace = await uploadSamples(request, ids);
+  const workspacePath = `/w/${workspace}`;
+
+  async function expectWorkspace() {
+    await expect(page.getByRole("heading", { name: "Recent Bundles" })).toBeVisible();
+    for (const id of ids) {
+      await expect(page.locator(`a[href="${workspacePath}/b/${id}"]`)).toBeVisible();
+    }
+    await expect(page).toHaveURL(workspacePath);
+  }
+
+  // Hold the initial auth request while the workspace query is disabled.
+  const pendingAuth = Promise.withResolvers<Route>();
+  await page.route("**/api/auth/me", pendingAuth.resolve, { times: 1 });
+  await page.goto(workspacePath);
+  const auth = await pendingAuth.promise;
+  await expect(page).toHaveURL(workspacePath);
+  await auth.continue();
+  await expectWorkspace();
+
+  await page.goto("/");
+  await page.locator(`a[href="${workspacePath}"]`).click();
+  await expectWorkspace();
 });
 
 test("distinguishes workspace bundles with identical titles on mobile", async ({ page, request }) => {
