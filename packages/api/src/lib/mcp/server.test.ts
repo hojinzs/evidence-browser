@@ -229,6 +229,62 @@ describe("createMcpServer", () => {
     }
   });
 
+  it.each(["local", "s3"])("only discloses the %s storage type to anonymous callers", async (type) => {
+    delete process.env.MCP_API_KEY;
+    process.env.STORAGE_TYPE = type;
+    process.env.STORAGE_LOCAL_PATH = "/private/evidence";
+    process.env.S3_BUCKET = "private-bucket";
+    process.env.S3_ENDPOINT = "https://private.example.test";
+    process.env.S3_ACCESS_KEY_ID = "test-id";
+    process.env.S3_SECRET_ACCESS_KEY = "test-secret";
+    resetEnv();
+
+    await withMcpClient({ kind: "instance-key" }, async (client) => {
+      const result = await client.callTool({ name: "get_storage_info", arguments: {} });
+      expect(JSON.parse(firstText(result))).toEqual({ type });
+
+      const guide = await client.callTool({ name: "get_upload_instructions", arguments: {} });
+      const resource = await client.readResource({ uri: "evidence://llm.txt" });
+      expect(resource.contents[0]).toMatchObject({ text: firstText(guide) });
+      expect(firstText(guide)).toContain(`Storage Type: ${type}\n\n---`);
+      expect(firstText(guide)).not.toMatch(/Local Path:|S3 (Bucket|Region|Endpoint|Force Path Style):/);
+    });
+  });
+
+  it("returns the local storage path for an authenticated instance key", async () => {
+    process.env.MCP_API_KEY = "mcp-secret";
+    process.env.STORAGE_TYPE = "local";
+    process.env.STORAGE_LOCAL_PATH = "/private/evidence";
+    resetEnv();
+
+    await withMcpClient({ kind: "instance-key" }, async (client) => {
+      const result = await client.callTool({ name: "get_storage_info", arguments: {} });
+      expect(JSON.parse(firstText(result))).toEqual({ type: "local", localPath: "/private/evidence" });
+    });
+  });
+
+  it("returns S3 configuration without credentials for a read-scoped API key", async () => {
+    process.env.STORAGE_TYPE = "s3";
+    process.env.S3_BUCKET = "private-bucket";
+    process.env.S3_REGION = "us-west-2";
+    process.env.S3_ENDPOINT = "https://private.example.test";
+    process.env.S3_FORCE_PATH_STYLE = "true";
+    process.env.S3_ACCESS_KEY_ID = "test-id";
+    process.env.S3_SECRET_ACCESS_KEY = "test-secret";
+    resetEnv();
+
+    await withMcpClient({ kind: "api-key", user: TEST_USER, scope: "read" }, async (client) => {
+      const result = await client.callTool({ name: "get_storage_info", arguments: {} });
+      expect(JSON.parse(firstText(result))).toEqual({
+        type: "s3",
+        bucket: "private-bucket",
+        region: "us-west-2",
+        endpoint: "https://private.example.test",
+        forcePathStyle: true,
+      });
+    });
+  });
+
   it("allows read-scoped API keys to call read tools", async () => {
     const user = await createUser("member", "password123", "user");
     createWorkspace("infra", "Infrastructure", "Ops workspace", user.id);

@@ -170,6 +170,12 @@ const MIGRATIONS: Migration[] = [
       );
     },
   },
+  {
+    version: 3,
+    up(db) {
+      db.exec("CREATE TABLE consumed_setup_tokens (fingerprint TEXT PRIMARY KEY NOT NULL)");
+    },
+  },
 ];
 
 const TARGET_USER_VERSION = MIGRATIONS.length;

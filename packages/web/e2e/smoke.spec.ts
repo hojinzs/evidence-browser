@@ -37,11 +37,17 @@ async function uploadSample(request: APIRequestContext) {
 
 test("uploads and renders a fixture bundle", async ({ page, request }) => {
   const { workspaceSlug, bundleId } = await uploadSample(request);
+  const devtoolsRequests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("TanStackRouterDevtools")) devtoolsRequests.push(request.url());
+  });
   await page.goto(`/w/${workspaceSlug}/b/${bundleId}`);
 
   await expect(page.getByRole("heading", { name: "Evidence Browser Demo Bundle" })).toBeVisible();
   await expect(page.getByText("Bundle upload")).toBeVisible();
   await expect(page.getByText("Nested report details")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open TanStack Router Devtools" })).toHaveCount(0);
+  expect(devtoolsRequests).toEqual([]);
 });
 
 async function expectTouchTarget(target: Locator) {

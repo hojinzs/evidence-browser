@@ -121,8 +121,8 @@ export function ApiKeyManager({ initialKeys, users }: ApiKeyManagerProps) {
         </Card>
       )}
 
-      <Card className="overflow-hidden p-0">
-        <div className="grid grid-cols-[minmax(0,1.5fr)_140px_150px_80px_130px_130px_140px_56px] border-b border-border bg-white/3 px-4 py-3 text-xs lg:text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
+      <Card className="overflow-x-auto p-0">
+        <div className="grid min-w-min grid-cols-[minmax(10rem,1fr)_140px_150px_80px_130px_130px_140px_56px] border-b border-border bg-white/3 px-4 py-3 text-xs lg:text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
           <span>Owner</span>
           <span>Name</span>
           <span>Prefix</span>
@@ -133,14 +133,14 @@ export function ApiKeyManager({ initialKeys, users }: ApiKeyManagerProps) {
           <span />
         </div>
         {initialKeys.length === 0 ? (
-          <div className="px-4 py-8 text-center text-[13px] text-muted-foreground">No API keys found.</div>
+          <div className="sticky left-0 px-4 py-8 text-center text-[13px] text-muted-foreground">No API keys found.</div>
         ) : (
           initialKeys.map((key) => (
             <div
               key={key.id}
-              className="grid grid-cols-[minmax(0,1.5fr)_140px_150px_80px_130px_130px_140px_56px] items-center border-b border-border px-4 py-3 last:border-b-0"
+              className="grid min-w-min grid-cols-[minmax(10rem,1fr)_140px_150px_80px_130px_130px_140px_56px] items-center border-b border-border px-4 py-3 last:border-b-0"
             >
-              <span className="truncate text-[13px]">{key.username}</span>
+              <span className="wrap-anywhere pr-3 text-[13px]">{key.username}</span>
               <span className="truncate text-[13px]">{key.name}</span>
               <code className="truncate font-mono text-[12px] text-muted-foreground">{key.key_prefix}</code>
               <ScopeBadge scope={key.scope} />

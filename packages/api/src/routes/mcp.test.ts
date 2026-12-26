@@ -1,5 +1,6 @@
 import type Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createApp } from "@/app";
 import { resetEnv } from "@/config/env";
 import { createApiKey } from "@/lib/db/api-keys";
 import { createTestDb } from "@/lib/db/index";
@@ -30,6 +31,8 @@ function bearer(token: string) {
 describe("MCP route auth", () => {
   beforeEach(() => {
     testDb = createTestDb();
+    process.env.STORAGE_TYPE = "local";
+    process.env.STORAGE_LOCAL_PATH = "/private/evidence";
     process.env.AUTH_BYPASS = "false";
     delete process.env.MCP_API_KEY;
     resetEnv();
@@ -38,6 +41,64 @@ describe("MCP route auth", () => {
 
   afterEach(() => {
     restoreEnv();
+  });
+
+  async function readGuide(token?: string) {
+    const app = createApp();
+    const headers = token ? bearer(token) : {};
+    const response = await app.request("/llm.txt", { headers });
+    expect(response.status).toBe(200);
+    const text = await response.text();
+
+    const resource = await app.request("/api/mcp", {
+      method: "POST",
+      headers: {
+        ...headers,
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "resources/read",
+        params: { uri: "evidence://llm.txt" },
+      }),
+    });
+    expect(resource.status).toBe(200);
+    expect(await resource.json()).toMatchObject({ result: { contents: [{ text }] } });
+    return text;
+  }
+
+  it.each(["local", "s3"])("shows anonymous callers only the %s storage type", async (type) => {
+    process.env.STORAGE_TYPE = type;
+    process.env.S3_BUCKET = "private-bucket";
+    process.env.S3_ACCESS_KEY_ID = "test-id";
+    process.env.S3_SECRET_ACCESS_KEY = "test-secret";
+    resetEnv();
+    const text = await readGuide();
+    expect(text).toContain(`Storage Type: ${type}`);
+    expect(text).not.toMatch(/Local Path:|^S3 /m);
+  });
+
+  it("requires a valid key and includes storage details for the instance key", async () => {
+    process.env.MCP_API_KEY = "mcp-secret";
+    resetEnv();
+    const app = createApp();
+    expect((await app.request("/llm.txt")).status).toBe(401);
+    expect((await app.request("/llm.txt", { headers: bearer("wrong") })).status).toBe(401);
+    await expect(readGuide("mcp-secret")).resolves.toContain("Local Path: /private/evidence");
+  });
+
+  it("includes storage details for a read key without an instance key", async () => {
+    const user = await createUser("reader", "password123", "user");
+    const { key } = createApiKey(user.id, "read key", "read");
+    await expect(readGuide(key)).resolves.toContain("Local Path: /private/evidence");
+  });
+
+  it("includes storage details with auth bypass", async () => {
+    process.env.AUTH_BYPASS = "true";
+    resetEnv();
+    await expect(readGuide()).resolves.toContain("Local Path: /private/evidence");
   });
 
   it("returns 401 for an invalid eb_ API key", () => {

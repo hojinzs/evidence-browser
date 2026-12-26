@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { setCookie } from "hono/cookie";
-import { countAdmins, createUser } from "@/lib/db/users";
+import { createFirstAdmin } from "@/lib/db/users";
 import { createSession } from "@/lib/db/sessions";
 import { signSessionId, SESSION_COOKIE_NAME } from "@/lib/auth";
 import { SESSION_TTL_SECONDS } from "@/lib/auth/types";
@@ -9,11 +9,17 @@ import { createWorkspace, findWorkspaceBySlug, listWorkspaces } from "@/lib/db/w
 import { getStorageAdapter } from "@/lib/storage";
 import { getEnv } from "@/config/env";
 import { AUTH_BYPASS_USERNAME, isAuthBypassEnabled } from "@/lib/auth/bypass";
+import {
+  consumeSetupToken,
+  hasRealAdmin,
+  validateNewCredentials,
+  verifySetupToken,
+} from "@/lib/auth/setup";
 
 const setup = new Hono<{ Variables: AppVariables }>();
 
 setup.get("/status", (c) => {
-  const hasAdmin = countAdmins({ excludeUsername: AUTH_BYPASS_USERNAME }) > 0;
+  const hasAdmin = hasRealAdmin();
   const hasWorkspace = listWorkspaces().length > 0;
   return c.json({
     needsSetup: isAuthBypassEnabled() ? false : !hasAdmin || !hasWorkspace,
@@ -23,21 +29,23 @@ setup.get("/status", (c) => {
 });
 
 setup.post("/admin", async (c) => {
-  if (countAdmins({ excludeUsername: AUTH_BYPASS_USERNAME }) > 0) {
+  if (hasRealAdmin()) {
     return c.json({ error: "Admin already exists" }, 403);
   }
 
   const body = await c.req.json().catch(() => null);
-  if (!body?.username || !body?.password) {
-    return c.json({ error: "username and password are required" }, 400);
+  const fingerprint = verifySetupToken(body?.setupToken);
+  if (!fingerprint) {
+    return c.json({ error: "Invalid setup token" }, 403);
   }
 
-  if (typeof body.password !== "string" || body.password.length < 4) {
-    return c.json({ error: "Password must be at least 4 characters" }, 400);
-  }
+  const error = validateNewCredentials(body.username, body.password);
+  if (error) return c.json({ error }, 400);
 
   try {
-    const user = await createUser(body.username, body.password, "admin");
+    const user = await createFirstAdmin(body.username, body.password, AUTH_BYPASS_USERNAME, fingerprint);
+    if (!user) return c.json({ error: "Admin already exists" }, 403);
+    consumeSetupToken();
     const session = createSession(user.id);
     const signedSessionId = signSessionId(session.id);
 
