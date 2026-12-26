@@ -34,11 +34,16 @@ Run the published image with a random session secret and local bundle storage:
 ```bash
 docker run -p 3000:3000 \
   -e AUTH_SECRET="$(openssl rand -base64 32)" \
-  -v "$PWD/data:/data" \
+  -v evidence-browser-data:/data \
   ghcr.io/hojinzs/evidence-browser:latest
 ```
 
 Open [http://localhost:3000](http://localhost:3000) for the web app.
+
+Docker creates the named volume `evidence-browser-data` on first use. Reuse
+that name when recreating the container to keep the SQLite database and bundles.
+If you already use `-v "$PWD/data:/data"`, keep that mount and check the
+[Docker storage instructions](#docker-storage) before upgrading.
 
 `AUTH_SECRET` signs admin sessions and must be a real random value for any
 shared or production instance.
@@ -372,13 +377,45 @@ Use the workspace slug for `{ws}` and a valid [bundle ID](#bundle-id) for `{bund
 
 ### Docker
 
+If you previously mounted `./data`, [keep your existing mount](#docker-storage)
+before starting Compose to avoid seeing a fresh setup screen.
+
 ```bash
 AUTH_SECRET="$(openssl rand -base64 32)" docker compose up
 ```
 
-The compose file builds the local Docker image, maps `3000:3000`, and stores
-bundles under `./data` on the host. `AUTH_SECRET` is required; generate a fresh
-random value instead of committing or reusing a fixed value.
+Compose builds the local image and maps port 3000. Keep the same random
+`AUTH_SECRET` across restarts to preserve signed sessions.
+
+#### Docker storage
+
+Compose stores the SQLite database and bundles in the project’s `evidence-data`
+volume. This is separate from the Quick Start volume. Reuse the same Compose
+project name and avoid `docker compose down -v`, which deletes the volume.
+
+**Upgrading from `./data`?** The new volume starts empty. Docker leaves your
+existing files in place. To keep using them, add this to
+`docker-compose.override.yml` beside `docker-compose.yml` before starting Compose:
+
+```yaml
+services:
+  app:
+    volumes:
+      - ./data:/data
+```
+
+For a new bind mount on Linux, create the directory before starting Docker:
+
+```bash
+mkdir data
+sudo chown 1001 data
+```
+
+Docker can otherwise create a root-owned directory. The container runs as
+`appuser` (UID 1001), which needs write access to the directory, database
+and bundles. Check permissions on existing files before restarting.
+
+### Node.js
 
 For a local Node production build without Docker:
 
