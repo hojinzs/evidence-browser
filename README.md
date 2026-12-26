@@ -356,7 +356,9 @@ npm run start
 
 - `packages/shared` (shared types/utilities)
 - `packages/api` (Hono API server)
-- `packages/web` (Vite SPA), then copies it to root `web/` for static serving by the API runtime
+- `packages/web` (Vite SPA)
+
+The API serves `packages/web/dist` by default. Set `STATIC_ROOT` to serve the SPA from another directory.
 
 ## Tech Stack
 

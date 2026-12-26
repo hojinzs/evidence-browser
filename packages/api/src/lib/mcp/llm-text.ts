@@ -269,7 +269,7 @@ Both paths set an evidence_session cookie. API keys remain valid for automation.
   GET  /api/w                                         List workspaces
   POST /api/w                                         Create workspace (admin)
   GET  /api/w/{ws}/bundle                             List bundles
-  POST /api/w/{ws}/bundle                             Upload bundle (admin)
+  POST /api/w/{ws}/bundle                             Upload bundle (upload or admin API key, or admin session)
   GET  /api/w/{ws}/bundles/{bundleId}/meta            Manifest + tree
   GET  /api/w/{ws}/bundles/{bundleId}/tree            File tree
   GET  /api/w/{ws}/bundles/{bundleId}/file?path=      Raw file
@@ -280,21 +280,23 @@ Both paths set an evidence_session cookie. API keys remain valid for automation.
 
   POST /api/mcp
   Protocol: MCP Streamable HTTP (stateless)
-${env.MCP_API_KEY ? "  Auth: Bearer token (Authorization: Bearer <MCP_API_KEY>)" : "  Auth: none (public)"}
+${env.MCP_API_KEY ? "  Auth: Every request requires MCP_API_KEY or a valid eb_ API key." : "  Auth: Anonymous access is limited to the discovery tools and guide below."}
+  Send keys as Authorization: Bearer <key>. Auth bypass grants access to all tools.
 
-  Tools:
+  Discovery tools and guide:
+    evidence://llm.txt       — This guide (MCP resource)
     get_bundle_schema        — Manifest schema + zip structure
     get_storage_info         — Storage config (no secrets)
     get_upload_instructions  — This guide
+
+  Read tools (read, upload, or admin eb_ API key or the configured MCP_API_KEY):
     list_workspaces          — All workspaces
     list_bundles             — Bundles in a workspace; optional uploadedBy/since/until/limit filters
-    create_upload_url        — Short-lived signed multipart upload URL (upload/admin scope)
     get_bundle_overview      — Manifest, upload metadata, file tree, and inline index file content
     get_bundle_tree          — File tree for one bundle
     read_bundle_file         — Inline text file read up to 256 KB; binary/oversized files return metadata + URL
 
-  Tool access:
-    Read tools require read access: read, upload, or admin scoped eb_ API keys;
-    MCP_API_KEY and auth bypass are also accepted where configured.
+  Upload tool (upload or admin eb_ API key):
+    create_upload_url        — Short-lived signed multipart upload URL
 `;
 }
