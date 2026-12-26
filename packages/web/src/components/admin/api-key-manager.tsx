@@ -122,7 +122,7 @@ export function ApiKeyManager({ initialKeys, users }: ApiKeyManagerProps) {
       )}
 
       <Card className="overflow-x-auto p-0">
-        <div className="grid min-w-min grid-cols-[minmax(10rem,1fr)_140px_150px_80px_130px_130px_140px_56px] border-b border-border bg-white/3 px-4 py-3 text-xs lg:text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
+        <div className="grid min-w-min grid-cols-[minmax(10rem,1fr)_140px_120px_80px_110px_110px_110px_56px] border-b border-border bg-white/3 px-4 py-3 text-xs lg:text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
           <span>Owner</span>
           <span>Name</span>
           <span>Prefix</span>
@@ -138,10 +138,10 @@ export function ApiKeyManager({ initialKeys, users }: ApiKeyManagerProps) {
           initialKeys.map((key) => (
             <div
               key={key.id}
-              className="grid min-w-min grid-cols-[minmax(10rem,1fr)_140px_150px_80px_130px_130px_140px_56px] items-center border-b border-border px-4 py-3 last:border-b-0"
+              className="grid min-w-min grid-cols-[minmax(10rem,1fr)_140px_120px_80px_110px_110px_110px_56px] items-center border-b border-border px-4 py-3 last:border-b-0"
             >
               <span className="wrap-anywhere pr-3 text-[13px]">{key.username}</span>
-              <span className="truncate text-[13px]">{key.name}</span>
+              <span className="wrap-anywhere pr-3 text-[13px]">{key.name}</span>
               <code className="truncate font-mono text-[12px] text-muted-foreground">{key.key_prefix}</code>
               <ScopeBadge scope={key.scope} />
               <span className="truncate text-[13px] text-muted-foreground">{formatDate(key.expires_at)}</span>

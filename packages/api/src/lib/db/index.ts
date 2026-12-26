@@ -227,7 +227,18 @@ export function getDb(): Database.Database {
   if (_db) return _db;
 
   const dataDir = getEnv().DATA_DIR;
-  fs.mkdirSync(dataDir, { recursive: true });
+  try {
+    fs.mkdirSync(dataDir, { recursive: true });
+    fs.accessSync(dataDir, fs.constants.W_OK | fs.constants.X_OK);
+  } catch (cause) {
+    const code = (cause as NodeJS.ErrnoException).code;
+    if (code !== "EACCES" && code !== "EPERM" && code !== "EROFS") throw cause;
+
+    const uid = process.geteuid?.();
+    const user = uid === undefined ? "the server user" : `UID ${uid}`;
+    const message = `Data directory "${dataDir}" is not writable (${code}). Grant ${user} write and execute permissions on this directory.`;
+    throw Object.assign(new Error(message), { cause });
+  }
 
   const dbPath = path.join(dataDir, "evidence.db");
   _db = new Database(dbPath);
