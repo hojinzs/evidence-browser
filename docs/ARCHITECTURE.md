@@ -258,6 +258,12 @@ Exposed tools include bundle schema, storage info, upload instructions, workspac
 
 Maintained bundle fixtures live under `tests/fixtures/evidence`.
 
+`npm -w evidence-browser-cli run smoke:packed` tests the installed tarball
+outside the workspace so local dependencies cannot hide a missing vendored
+validator or `skills/evidence-browser/SKILL.md`. The optional five-minute PR
+check runs for CLI, shared, skill, or lockfile changes. The release workflow
+requires the same check to pass before Changesets can publish.
+
 ---
 
 ## 10. Security Boundaries

@@ -142,6 +142,16 @@ eb --help
 eb bundle validate examples/sample.zip
 ```
 
+For packaging changes, run this from the repository root after `npm ci`:
+
+```bash
+npm -w evidence-browser-cli run smoke:packed
+```
+
+This packs the CLI and installs it in a temporary project. It may need npm
+registry access. Expect `Packed CLI smoke test passed.` after the installed
+skill, bundle creation and validation, and upload argument checks pass.
+
 When relevant, also test login and configuration, upload, list, info, tree,
 download, or delete against the QA server. CLI output must not print API keys,
 passwords, cookies, or storage credentials.

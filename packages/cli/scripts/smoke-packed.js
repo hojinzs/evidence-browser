@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const { execFileSync, spawnSync } = require("node:child_process");
-const { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } = require("node:fs");
+const { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } = require("node:fs");
 const { createRequire } = require("node:module");
 const { tmpdir } = require("node:os");
 const { join } = require("node:path");
@@ -25,10 +25,14 @@ try {
   assert.equal(tarballs.length, 1);
   writeFileSync(join(project, "package.json"), '{"private":true}\n');
   execFileSync("npm", [
-    "install", "--prefer-offline", "--no-audit", "--no-fund", join(project, tarballs[0]),
-  ], { cwd: project, stdio: "inherit" });
+    "install", "--prefer-offline", "--no-audit", "--no-fund",
+    "--fetch-retries=1", "--fetch-retry-mintimeout=1000", "--fetch-timeout=15000",
+    join(project, tarballs[0]),
+  ], { cwd: project, stdio: "inherit", timeout: 120_000 });
 
-  const manifest = join(project, "node_modules", "evidence-browser-cli", "package.json");
+  const packageDir = join(project, "node_modules", "evidence-browser-cli");
+  assert.ok(statSync(join(packageDir, "skills", "evidence-browser", "SKILL.md")).isFile());
+  const manifest = join(packageDir, "package.json");
   const installed = require(manifest);
   const shared = "@evidence-browser/shared";
   for (const field of ["dependencies", "optionalDependencies", "peerDependencies"]) {

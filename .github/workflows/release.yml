@@ -42,6 +42,10 @@ jobs:
       - name: Build CLI
         run: npm run build:cli
 
+      - name: Smoke test packed CLI
+        timeout-minutes: 5
+        run: npm -w evidence-browser-cli run smoke:packed
+
       - name: Create Release PR or Publish
         id: changesets
         uses: changesets/action@v1
