@@ -400,7 +400,7 @@ For local development, use `npm run dev`.
 - `packages/api` (Hono API server)
 - `packages/web` (Vite SPA)
 
-The API serves `packages/web/dist` by default. Set `STATIC_ROOT` to serve the SPA from another directory.
+The API serves `packages/web/dist` by default. To serve the SPA from another directory, set `STATIC_ROOT` to its absolute path. With `npm run start`, relative paths resolve from `packages/api`.
 
 ## Tech Stack
 

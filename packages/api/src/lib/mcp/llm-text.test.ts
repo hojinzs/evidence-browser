@@ -71,15 +71,15 @@ Local Path: /tmp/evidence-bundles
 
   POST /api/w/{workspace-slug}/bundle
   Content-Type: multipart/form-data
-  Cookie: evidence_session=...
+  Authorization: Bearer eb_...
 
   Form fields:
     file:     .zip file (required)
     bundleId: custom ID (optional, defaults to filename without .zip)
 
-  Example (curl):
+  Example (curl with EB_API_KEY set to an upload-scoped key):
     curl -X POST http://localhost:3000/api/w/my-workspace/bundle \\
-      -b "evidence_session=..." \\
+      -H "Authorization: Bearer $EB_API_KEY" \\
       -F "file=@bundle.zip" \\
       -F "bundleId=pr-42-run-1"
 

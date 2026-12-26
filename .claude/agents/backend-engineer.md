@@ -55,7 +55,7 @@ You are a **reviewer and delegator**, not a direct implementer. For all code cha
 ## Key project knowledge (backend surface)
 
 - **Runtime**: Hono app assembled in `packages/api/src/app.ts`, served by `@hono/node-server` from `packages/api/src/server.ts`.
-- **Static web serving**: production build copies `packages/web/dist` to root `web/`; Hono serves that directory and falls back to `index.html` for non-API SPA routes.
+- **Static web serving**: Hono serves `packages/web/dist` by default (use an absolute path for `STATIC_ROOT` to override it) and falls back to `index.html` for non-API SPA routes.
 - **DB**: `better-sqlite3` with WAL mode. Schema and CRUD helpers live in `packages/api/src/lib/db/**`. DB file path comes from `DATA_DIR`.
 - **Auth**: `@node-rs/argon2` password hashing, signed sessions in `packages/api/src/lib/auth/**`, and Hono middleware in `packages/api/src/middleware/auth.ts`.
 - **Upload auth**: `requireUpload` allows API keys with `upload` or `admin` scope, or an admin session. Plain user sessions cannot upload.
