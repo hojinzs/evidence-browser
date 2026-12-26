@@ -164,8 +164,14 @@
     @apply mx-auto w-full max-w-[1160px] px-6;
   }
 
+  @media (width < 64rem), (any-pointer: coarse) {
+    .prose li[data-link-only] > a {
+      @apply inline-block min-h-11 py-2;
+    }
+  }
+
   .eyebrow-label {
-    @apply text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground;
+    @apply text-xs lg:text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground;
   }
 }
 

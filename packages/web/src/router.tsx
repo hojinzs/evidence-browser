@@ -712,6 +712,7 @@ function CopyShareLinkButton({ ws, bundleId }: { ws: string; bundleId: string })
       type="button"
       variant={isCopied ? "secondary" : "outline"}
       size="sm"
+      className="max-lg:min-h-11 max-lg:min-w-11 any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11"
       onClick={() => void handleCopy()}
       disabled={state === "copying"}
       aria-label="Copy share link"
@@ -816,6 +817,7 @@ export function BundleView({
 function AdminShell({ children }: { children: React.ReactNode }) {
   const auth = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
   const navGroups = [
     {
       label: "Administration",
@@ -840,9 +842,11 @@ function AdminShell({ children }: { children: React.ReactNode }) {
   ];
 
   function isAdminPathActive(href: string) {
-    if (href === "/admin") return location.pathname === "/admin";
+    if (href === "/admin") return location.pathname === "/admin" || location.pathname === "/admin/";
     return location.pathname === href || location.pathname.startsWith(`${href}/`);
   }
+
+  const activeHref = navGroups.flatMap((group) => group.items).find((item) => isAdminPathActive(item.href))?.href;
 
   return (
     <RequireAuth>
@@ -861,7 +865,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
                           key={item.href}
                           label={item.label}
                           href={item.href}
-                          active={item.href.startsWith("/admin") ? isAdminPathActive(item.href) : false}
+                          active={item.href === activeHref}
                         />
                       ))}
                     </nav>
@@ -870,23 +874,20 @@ function AdminShell({ children }: { children: React.ReactNode }) {
               </div>
             </aside>
             <main className="min-w-0 flex-1 px-6 py-6 lg:px-8">
-              <div className="mb-6 space-y-4 rounded-lg border border-border bg-sidebar p-4 lg:hidden">
+              <select
+                aria-label="Admin navigation"
+                className="mb-4 h-11 w-full rounded-lg border border-border bg-sidebar px-3 text-base text-foreground transition-colors duration-150 focus:border-primary focus:ring-3 focus:ring-ring lg:hidden"
+                value={activeHref}
+                onChange={(event) => void navigate({ to: event.currentTarget.value })}
+              >
                 {navGroups.map((group) => (
-                  <div key={group.label}>
-                    <p className="eyebrow-label mb-2">{group.label}</p>
-                    <nav className="grid gap-1 sm:grid-cols-2">
-                      {group.items.map((item) => (
-                        <SidebarNavItem
-                          key={item.href}
-                          label={item.label}
-                          href={item.href}
-                          active={item.href.startsWith("/admin") ? isAdminPathActive(item.href) : false}
-                        />
-                      ))}
-                    </nav>
-                  </div>
+                  <optgroup key={group.label} label={group.label}>
+                    {group.items.map((item) => (
+                      <option key={item.href} value={item.href}>{item.label}</option>
+                    ))}
+                  </optgroup>
                 ))}
-              </div>
+              </select>
               <div className="app-fade-up">{children}</div>
             </main>
           </div>

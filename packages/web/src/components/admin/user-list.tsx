@@ -79,7 +79,7 @@ export function UserList({ users }: UserListProps) {
   return (
     <div className="space-y-3">
       <Card className="overflow-x-auto p-0">
-        <div className="grid min-w-min grid-cols-[minmax(10rem,1fr)_110px_110px_180px_180px_180px] border-b border-border bg-white/3 px-4 py-3 text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
+        <div className="grid min-w-min grid-cols-[minmax(10rem,1fr)_110px_110px_180px_180px_180px] border-b border-border bg-white/3 px-4 py-3 text-xs lg:text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
           <span>Username</span>
           <span>Role</span>
           <span>Status</span>
@@ -100,7 +100,7 @@ export function UserList({ users }: UserListProps) {
               <Badge variant="green">active</Badge>
               <span className="truncate text-[13px] text-muted-foreground">{formatDate(user.created_at)}</span>
               <span className="truncate text-[13px] text-muted-foreground">{formatDate(user.updated_at)}</span>
-              <div className="flex justify-end gap-2">
+              <div className="flex items-center justify-end gap-2">
                 <Button
                   variant="ghost"
                   size="sm"
@@ -109,7 +109,7 @@ export function UserList({ users }: UserListProps) {
                 >
                   {user.role === "admin" ? "Demote" : "Promote"}
                 </Button>
-                <Button variant="ghost" size="sm" onClick={() => handleDelete(user.id)} aria-label={`Delete ${user.username}`}>
+                <Button variant="ghost" size="icon-sm" onClick={() => handleDelete(user.id)} aria-label={`Delete ${user.username}`}>
                   <Trash2 className="size-4 text-destructive" />
                 </Button>
               </div>

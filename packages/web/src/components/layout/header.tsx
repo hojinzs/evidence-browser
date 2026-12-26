@@ -1,7 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { LogOut, Settings } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import type { ReactNode } from "react";
 import { BrandMark } from "./brand";
 import { api } from "@/lib/api";
@@ -58,10 +58,8 @@ export function Header({ title, filePath, userName, mobileTrigger, backHref, nav
             {userName && (
               <>
                 <span className="hidden text-[13px] text-muted-foreground sm:inline">{userName}</span>
-                <Link to="/settings" aria-label="Settings">
-                  <Button variant="ghost" size="icon-sm">
-                    <Settings className="size-4" />
-                  </Button>
+                <Link to="/settings" aria-label="Settings" className={buttonVariants({ variant: "ghost", size: "icon-sm" })}>
+                  <Settings className="size-4" />
                 </Link>
                 <Button variant="secondary" size="icon-sm" onClick={handleLogout} aria-label="Sign out">
                   <LogOut className="size-4" />
