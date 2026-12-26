@@ -258,6 +258,17 @@ Exposed tools include bundle schema, storage info, upload instructions, workspac
 
 Maintained bundle fixtures live under `tests/fixtures/evidence`.
 
+`npm -w evidence-browser-cli run smoke:packed` tests the installed tarball
+outside the workspace so local dependencies cannot hide a missing vendored
+validator or `skills/evidence-browser/SKILL.md`. The optional five-minute PR
+check runs for changes to the CLI, shared package, skill, lockfile, root
+`package.json`, `tsconfig.base.json`, or the check's workflow.
+
+The release workflow runs the smoke test in a separate read-only job because
+the temporary install resolves dependencies outside the workspace lockfile.
+If the test fails, the release job cannot update the version PR, publish to
+npm, tag the app, or trigger the Docker release.
+
 ---
 
 ## 10. Security Boundaries

@@ -1,0 +1,34 @@
+name: Packed CLI
+
+on:
+  pull_request:
+    paths:
+      - 'packages/cli/**'
+      - 'packages/shared/**'
+      - 'skills/evidence-browser/**'
+      - 'package-lock.json'
+      - 'package.json'
+      - 'tsconfig.base.json'
+      - '.github/workflows/packed-cli.yml'
+
+concurrency:
+  group: packed-cli-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  packed-cli:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --fetch-retries=1 --fetch-retry-mintimeout=1000 --fetch-timeout=15000
+      - run: npm -w evidence-browser-cli run smoke:packed

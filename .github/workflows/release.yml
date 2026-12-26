@@ -9,7 +9,24 @@ on:
 concurrency: ${{ github.workflow }}-${{ github.ref }}
 
 jobs:
+  packed-cli:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --fetch-retries=1 --fetch-retry-mintimeout=1000 --fetch-timeout=15000
+      - run: npm -w evidence-browser-cli run smoke:packed
+
   release:
+    needs: packed-cli
     name: Release
     runs-on: ubuntu-latest
     environment: release
