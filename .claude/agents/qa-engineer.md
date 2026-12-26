@@ -116,7 +116,7 @@ attempt 3 fail → STOP → write .evidence/{session}/results/final-status.md wi
 ## Pre-conditions to check before starting
 
 1. Local Evidence Browser is runnable (`npm run dev` starts without errors)
-2. An admin account exists (run `npm run seed` if first time, or create manually via `/api/setup/admin`)
+2. An admin account exists. First-time setup requires the configured `SETUP_TOKEN` or the one-time token from the API startup log. The operator enters it at `/setup` or sends `setupToken`, `username` and `password` (at least 12 characters) as JSON to `POST /api/setup/admin`.
 3. `.env.local` has `QA_ADMIN_USERNAME`, `QA_ADMIN_PASSWORD`, `QA_WORKSPACE_SLUG` set
 4. Playwright MCP is available (`mcp__plugin_playwright_playwright__*`)
 

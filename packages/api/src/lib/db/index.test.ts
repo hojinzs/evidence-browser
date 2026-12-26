@@ -240,7 +240,7 @@ describe("db migrations", () => {
   it("creates test databases through the migration path", () => {
     const db = createTestDb();
 
-    expect(getUserVersion(db)).toBe(3);
+    expect(getUserVersion(db)).toBe(4);
     expect(tableExists(db, "bundle_share_tokens")).toBe(true);
     expect(tableExists(db, "identities")).toBe(true);
     expect(getColumn(db, "users", "password").notnull).toBe(0);
@@ -260,7 +260,7 @@ describe("db migrations", () => {
 
     runMigrations(db);
 
-    expect(getUserVersion(db)).toBe(3);
+    expect(getUserVersion(db)).toBe(4);
     expect(tableExists(db, "bundle_share_tokens")).toBe(true);
     expect(tableExists(db, "identities")).toBe(true);
     expect(getColumn(db, "users", "password").notnull).toBe(0);
@@ -269,7 +269,7 @@ describe("db migrations", () => {
 
     runMigrations(db);
 
-    expect(getUserVersion(db)).toBe(3);
+    expect(getUserVersion(db)).toBe(4);
     expect(tableExists(db, "bundle_share_tokens")).toBe(true);
 
     db.close();
@@ -283,7 +283,7 @@ describe("db migrations", () => {
 
     runMigrations(db);
 
-    expect(getUserVersion(db)).toBe(3);
+    expect(getUserVersion(db)).toBe(4);
     expect(tableExists(db, "identities")).toBe(true);
     expect(getColumn(db, "users", "password").notnull).toBe(0);
     expect(getColumn(db, "users", "email").notnull).toBe(0);

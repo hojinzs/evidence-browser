@@ -165,10 +165,10 @@ export const api = {
     }),
   setupStatus: () =>
     apiFetch<{ needsSetup: boolean; hasAdmin: boolean; hasWorkspace: boolean }>("/api/setup/status"),
-  setupAdmin: (username: string, password: string) =>
+  setupAdmin: (username: string, password: string, setupToken: string) =>
     apiFetch<{ user: AuthUser }>("/api/setup/admin", {
       method: "POST",
-      body: JSON.stringify({ username, password }),
+      body: JSON.stringify({ username, password, setupToken }),
     }),
   setupVerifyStorage: () =>
     apiFetch<{ ok: boolean; storageType?: string; bundleCount?: number; error?: string }>("/api/setup/verify-storage", {

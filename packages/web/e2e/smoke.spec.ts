@@ -38,18 +38,23 @@ async function uploadSamples(request: APIRequestContext, bundleIds: string[]) {
 test("uploads and renders a fixture bundle", async ({ page, request }) => {
   const bundleId = "sample-smoke";
   const workspaceSlug = await uploadSamples(request, [bundleId]);
+  const devtoolsRequests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("TanStackRouterDevtools")) devtoolsRequests.push(request.url());
+  });
   await page.goto(`/w/${workspaceSlug}/b/${bundleId}`);
 
   await expect(page.getByRole("heading", { name: "Evidence Browser Demo Bundle" })).toBeVisible();
   await expect(page.getByText("Bundle upload")).toBeVisible();
   await expect(page.getByText("Nested report details")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open TanStack Router Devtools" })).toHaveCount(0);
+  expect(devtoolsRequests).toEqual([]);
 });
 
 test("distinguishes workspace bundles with identical titles on mobile", async ({ page, request }) => {
   const ids = ["sample", "mcp-up"];
   const workspace = await uploadSamples(request, ids);
-  await page.goto("/");
-  await page.locator(`a[href="/w/${workspace}"]`).click();
+  await page.goto(`/w/${workspace}`);
 
   for (const width of [360, 390, 1280]) {
     await page.setViewportSize({ width, height: 800 });
