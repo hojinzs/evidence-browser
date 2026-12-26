@@ -387,6 +387,38 @@ AUTH_SECRET="$(openssl rand -base64 32)" docker compose up
 Compose builds the local image and maps port 3000. Keep the same random
 `AUTH_SECRET` across restarts to preserve signed sessions.
 
+#### Avoiding 503s during replacement
+
+Compose publishes a single backend on port 3000. When it is replaced, the old
+server stops accepting connections on SIGTERM. Its successor opens the port
+after cache cleanup, database migrations and setup initialization. A proxy
+with no available backend can return 503 during this gap. A proxy that waits
+for Docker health can also keep traffic out until the next successful probe.
+
+For uninterrupted requests, use a stable ingress that supports **bounded
+request queueing during deployment** outside the app container:
+
+1. Build or pull the replacement first. Queue new requests before forwarding
+   them and let active requests finish before sending SIGTERM. The server's
+   shutdown deadline is 10 seconds, so drain long uploads before shutdown.
+2. Stop the old container, then start its replacement with the same volume
+   and secret. Keep one owner of `/data`. SQLite WAL does not coordinate
+   schema changes across versions or make database updates and ZIP writes
+   atomic. Do not enable overlapping replicas on this volume.
+3. Probe the new backend directly with `GET /api/health`. Once it returns
+   200 and the proxy can route to it, release queued requests once. Never
+   replay an upload that may have reached the old server.
+
+Size the queue for peak arrivals during drain and startup. Keep its timeout
+below client timeouts and above the measured handoff time. Without queueing,
+or if the queue fills or expires, expect failed requests during replacement.
+
+To verify in staging, send `GET /api/health` through ingress every second or
+faster, even while earlier requests are pending. Record status, connection
+errors and latency from before shutdown through recovery. Compare failures
+with the old server's `server_shutdown`, the new `server_start`, Docker
+health history and proxy backend changes. All probes should return 200.
+
 #### Docker storage
 
 Compose stores the SQLite database and bundles in the project’s `evidence-data`
