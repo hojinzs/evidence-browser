@@ -34,6 +34,10 @@ export function UserList({ users }: UserListProps) {
 
   async function handleCreateUser(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (Array.from(password).length < 12) {
+      setError("Password must be at least 12 characters");
+      return;
+    }
     setError("");
     setLoading(true);
 
@@ -74,8 +78,8 @@ export function UserList({ users }: UserListProps) {
 
   return (
     <div className="space-y-3">
-      <Card className="overflow-hidden p-0">
-        <div className="grid grid-cols-[minmax(0,2fr)_140px_140px_180px_180px_180px] border-b border-border bg-white/3 px-4 py-3 text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
+      <Card className="overflow-x-auto p-0">
+        <div className="grid min-w-min grid-cols-[minmax(10rem,1fr)_140px_140px_180px_180px_180px] border-b border-border bg-white/3 px-4 py-3 text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
           <span>Username</span>
           <span>Role</span>
           <span>Status</span>
@@ -84,14 +88,14 @@ export function UserList({ users }: UserListProps) {
           <span />
         </div>
         {users.length === 0 ? (
-          <div className="px-4 py-8 text-center text-[13px] text-muted-foreground">No users found.</div>
+          <div className="sticky left-0 px-4 py-8 text-center text-[13px] text-muted-foreground">No users found.</div>
         ) : (
           users.map((user) => (
             <div
               key={user.id}
-              className="grid grid-cols-[minmax(0,2fr)_140px_140px_180px_180px_180px] items-center border-b border-border px-4 py-3 last:border-b-0"
+              className="grid min-w-min grid-cols-[minmax(10rem,1fr)_140px_140px_180px_180px_180px] items-center border-b border-border px-4 py-3 last:border-b-0"
             >
-              <span className="truncate text-[14px]">{user.username}</span>
+              <span className="wrap-anywhere pr-3 text-[14px]">{user.username}</span>
               <Badge variant={user.role === "admin" ? "blue" : "neutral"}>{user.role}</Badge>
               <Badge variant="green">active</Badge>
               <span className="truncate text-[13px] text-muted-foreground">{formatDate(user.created_at)}</span>
@@ -131,7 +135,9 @@ export function UserList({ users }: UserListProps) {
               />
               <Input
                 type="password"
-                placeholder="Password"
+                placeholder="Password (at least 12 characters)"
+                autoComplete="new-password"
+                minLength={12}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required

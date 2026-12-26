@@ -113,8 +113,8 @@ export function UserApiKeyManager({ initialKeys }: UserApiKeyManagerProps) {
         </Card>
       )}
 
-      <Card className="overflow-hidden p-0">
-        <div className="grid grid-cols-[minmax(0,2fr)_150px_80px_130px_130px_140px_56px] border-b border-border bg-white/3 px-4 py-3 text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
+      <Card className="overflow-x-auto p-0">
+        <div className="grid min-w-min grid-cols-[minmax(10rem,1fr)_150px_80px_130px_130px_140px_56px] border-b border-border bg-white/3 px-4 py-3 text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
           <span>Name</span>
           <span>Prefix</span>
           <span>Scope</span>
@@ -124,14 +124,14 @@ export function UserApiKeyManager({ initialKeys }: UserApiKeyManagerProps) {
           <span />
         </div>
         {initialKeys.length === 0 ? (
-          <div className="px-4 py-8 text-center text-[13px] text-muted-foreground">No API keys yet. Create one below.</div>
+          <div className="sticky left-0 px-4 py-8 text-center text-[13px] text-muted-foreground">No API keys yet. Create one below.</div>
         ) : (
           initialKeys.map((key) => (
             <div
               key={key.id}
-              className="grid grid-cols-[minmax(0,2fr)_150px_80px_130px_130px_140px_56px] items-center border-b border-border px-4 py-3 last:border-b-0"
+              className="grid min-w-min grid-cols-[minmax(10rem,1fr)_150px_80px_130px_130px_140px_56px] items-center border-b border-border px-4 py-3 last:border-b-0"
             >
-              <span className="truncate text-[13px]">{key.name}</span>
+              <span className="wrap-anywhere pr-3 text-[13px]">{key.name}</span>
               <code className="truncate font-mono text-[12px] text-muted-foreground">{key.key_prefix}</code>
               <ScopeBadge scope={key.scope} />
               <span className="truncate text-[13px] text-muted-foreground">{formatDate(key.expires_at)}</span>

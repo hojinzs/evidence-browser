@@ -158,18 +158,16 @@ ${fencedBlock(input.file.content)}
 `;
 }
 
-export function generateLlmText(): string {
+export function generateLlmText({ includeStorageDetails = false } = {}): string {
   const env = getEnv();
 
-  const storageSection =
+  const storageDetails =
     env.STORAGE_TYPE === "s3"
-      ? `Storage Type: s3
-S3 Bucket: ${env.S3_BUCKET ?? "(not set)"}
+      ? `S3 Bucket: ${env.S3_BUCKET ?? "(not set)"}
 S3 Region: ${env.S3_REGION ?? "auto"}
 S3 Endpoint: ${env.S3_ENDPOINT ?? "(AWS default)"}
 S3 Force Path Style: ${env.S3_FORCE_PATH_STYLE}`
-      : `Storage Type: local
-Local Path: ${env.STORAGE_LOCAL_PATH ?? "(not set)"}`;
+      : `Local Path: ${env.STORAGE_LOCAL_PATH ?? "(not set)"}`;
 
   const maxBundleMb = Math.round(env.MAX_BUNDLE_SIZE / 1024 / 1024);
   const maxFileMb = Math.round(env.MAX_SINGLE_FILE_SIZE / 1024 / 1024);
@@ -210,7 +208,7 @@ Each workspace has a slug used in URLs and storage keys.
 
 ## Storage
 
-${storageSection}
+Storage Type: ${env.STORAGE_TYPE}${includeStorageDetails ? `\n${storageDetails}` : ""}
 
 ---
 
@@ -286,7 +284,7 @@ ${env.MCP_API_KEY ? "  Auth: Every request requires MCP_API_KEY or a valid eb_ A
   Discovery tools and guide:
     evidence://llm.txt       — This guide (MCP resource)
     get_bundle_schema        — Manifest schema + zip structure
-    get_storage_info         — Storage config (no secrets)
+    get_storage_info         — Storage type only for anonymous callers; read access adds the local path or S3 bucket, region, endpoint and path style
     get_upload_instructions  — This guide
 
   Read tools (read, upload, or admin eb_ API key or the configured MCP_API_KEY):
