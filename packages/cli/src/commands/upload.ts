@@ -18,7 +18,7 @@ export function registerUpload(program: Command): void {
       .description("Upload a bundle ZIP to an Evidence Browser instance")
       .requiredOption("--workspace <slug>", "Workspace slug")
       .option("--bundle-id <id>", "Override bundle ID (default: derived from filename)")
-      .option("--replace", "Delete the existing bundle and its share links, then retry once. A failed retry can leave the bundle deleted.")
+      .option("--replace", "Replace an existing bundle in one upload and keep its share links.")
   ).action(async (file: string, opts: UploadCommandOptions) => {
     try {
       const absPath = path.resolve(file);

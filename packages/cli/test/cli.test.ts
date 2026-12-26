@@ -302,15 +302,13 @@ function duplicateBundle(): Response {
   return Response.json({ error: "Bundle already exists" }, { status: 409 });
 }
 
-test.each(["report", "override"])("upload --replace retries the same ZIP for %s", async (id) => {
+test.each(["report", "override"])("upload --replace sends a single POST for %s", async (id) => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "eb-cli-test-"));
   const filePath = path.join(tmpDir, "report.zip");
   fs.writeFileSync(filePath, "zip bytes");
   const endpoint = "https://eb.example.com/api/w/demo/bundle";
   const fetchSpy = vi.spyOn(global, "fetch")
     .mockRejectedValue(new Error("unexpected request"))
-    .mockResolvedValueOnce(duplicateBundle())
-    .mockResolvedValueOnce(new Response(null, { status: 204 }))
     .mockResolvedValueOnce(Response.json({ bundle_id: id }, { status: 201 }));
   const log = vi.spyOn(console, "log").mockImplementation(() => {});
 
@@ -322,14 +320,11 @@ test.each(["report", "override"])("upload --replace retries the same ZIP for %s"
     ]);
     const calls = fetchSpy.mock.calls;
     assert.deepEqual(calls.map(([url, init]) => [url, init?.method]), [
-      [endpoint, "POST"],
-      [`${endpoint}s/${id}`, "DELETE"],
-      [endpoint, "POST"],
+      [`${endpoint}?replace=true`, "POST"],
     ]);
     const form = calls[0][1]?.body;
     assert.ok(form instanceof FormData);
     assert.equal(form.get("bundleId"), id);
-    assert.equal(calls[2][1]?.body, form);
     assert.equal(log.mock.calls[0][0], `Uploaded: ${id}`);
   } finally {
     log.mockRestore();
@@ -338,7 +333,7 @@ test.each(["report", "override"])("upload --replace retries the same ZIP for %s"
   }
 });
 
-test("upload only deletes a confirmed duplicate with explicit replacement and retries at most once", async () => {
+test("upload never deletes or retries after a conflict or failed replacement", async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "eb-cli-test-"));
   const filePath = path.join(tmpDir, "report.zip");
   fs.writeFileSync(filePath, "zip bytes");
@@ -353,6 +348,8 @@ test("upload only deletes a confirmed duplicate with explicit replacement and re
 
     for (const response of [
       Response.json({ error: "Invalid ZIP" }, { status: 400 }),
+      duplicateBundle(),
+      Response.json({ error: "Forbidden" }, { status: 403 }),
       Response.json({ error: "Other conflict" }, { status: 409 }),
       new Response("Bundle already exists", { status: 409 }),
     ]) {
@@ -361,16 +358,13 @@ test("upload only deletes a confirmed duplicate with explicit replacement and re
       assert.deepEqual(methods(), ["POST"]);
     }
 
-    fetchSpy.mockClear().mockResolvedValueOnce(duplicateBundle())
-      .mockResolvedValueOnce(Response.json({ error: "Forbidden" }, { status: 403 }));
-    await assert.rejects(uploadBundle({ ...opts, replace: true }), /Forbidden/);
-    assert.deepEqual(methods(), ["POST", "DELETE"]);
-
-    fetchSpy.mockClear().mockResolvedValueOnce(duplicateBundle())
-      .mockResolvedValueOnce(new Response(null, { status: 204 }))
-      .mockResolvedValueOnce(duplicateBundle());
-    await assert.rejects(uploadBundle({ ...opts, replace: true }), /deleted/i);
-    assert.deepEqual(methods(), ["POST", "DELETE", "POST"]);
+    for (const response of [undefined, new Response("{"), new Response("Failure", { status: 500 })]) {
+      fetchSpy.mockClear();
+      if (response) fetchSpy.mockResolvedValueOnce(response);
+      else fetchSpy.mockRejectedValueOnce(new Error("ECONNRESET"));
+      await assert.rejects(uploadBundle({ ...opts, replace: true }), /Could not confirm replacement.*eb bundle info demo report/);
+      assert.deepEqual(methods(), ["POST"]);
+    }
   } finally {
     fetchSpy.mockRestore();
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -870,20 +864,23 @@ test.each([
   }
 });
 
-test("login validates and saves a piped key without printing it", async () => {
+test.each(["pipe", "prompt"])("login trims a pasted key from the %s", async (source) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "eb-login-"));
   vi.stubEnv("XDG_CONFIG_HOME", dir);
-  const input = new PassThrough();
-  input.end("eb_secret\n");
+  const input = Object.assign(new PassThrough(), { isTTY: source === "prompt", setRawMode: vi.fn() });
+  if (input.isTTY) {
+    vi.spyOn(process, "stdout", "get").mockReturnValue(new PassThrough() as unknown as typeof process.stdout);
+  }
+  input.end("eb_secret_test\r\n");
   vi.spyOn(process, "stdin", "get").mockReturnValue(input as unknown as typeof process.stdin);
   const log = vi.spyOn(console, "log").mockImplementation(() => {});
   const fetch = vi.spyOn(global, "fetch").mockResolvedValue(Response.json({ keys: [] }));
   try {
     const url = "https://eb.example.com";
-    await createCli().parseAsync(["node", "eb", "login", url, "--api-key-stdin"]);
-    assert.equal(requestHeaders(fetch.mock.calls[0][1]).get("authorization"), "Bearer eb_secret");
-    assert.deepEqual(readConfig(), { url, apiKey: "eb_secret" });
-    assert.doesNotMatch(log.mock.calls.flat().join(" "), /eb_secret/);
+    await createCli().parseAsync(["node", "eb", "login", url, ...(input.isTTY ? [] : ["--api-key-stdin"])]);
+    assert.equal(requestHeaders(fetch.mock.calls[0][1]).get("authorization"), "Bearer eb_secret_test");
+    assert.deepEqual(readConfig(), { url, apiKey: "eb_secret_test" });
+    assert.doesNotMatch(log.mock.calls.flat().join(" "), /eb_secret_test/);
   } finally {
     vi.restoreAllMocks();
     vi.unstubAllEnvs();

@@ -107,7 +107,7 @@ eb upload report.zip --workspace default
 
 ## 명령 레퍼런스
 
-### `eb login [url]`
+### `eb login [url] [--api-key-stdin]`
 
 서버 URL과 API key를 저장합니다. `url`을 생략하면 프롬프트로 입력받습니다.
 
@@ -115,7 +115,13 @@ eb upload report.zip --workspace default
 eb login https://evidence.example.com
 ```
 
-성공 시 저장된 서버, masked key, 설정 파일 경로를 출력합니다.
+The hidden prompt trims trailing newlines from pasted keys. For a non-interactive login,
+pass the server URL and pipe one key to `--api-key-stdin`. Both modes validate and
+save the key locally. Piped login omits the key from the output.
+
+```bash
+printf '%s' "$EB_API_KEY" | eb login https://evidence.example.com --api-key-stdin
+```
 
 ### `eb logout`
 
@@ -144,7 +150,7 @@ ZIP bundle을 워크스페이스에 업로드합니다. 이것이 구현된 업�
 `eb bundle upload` 하위 명령은 없습니다.
 
 ```bash
-eb upload <file> --workspace <slug> [--bundle-id <id>] [--url <url>] [--api-key <key>]
+eb upload <file> --workspace <slug> [--bundle-id <id>] [--replace] [--url <url>] [--api-key <key>]
 ```
 
 | 옵션 | 설명 |
@@ -156,8 +162,17 @@ eb upload <file> --workspace <slug> [--bundle-id <id>] [--url <url>] [--api-key 
 
 ```bash
 eb upload report.zip --workspace ci-results
-eb upload report.zip --workspace ci-results --bundle-id "pr-42-run-1"
+eb upload report.zip --workspace ci-results --bundle-id "pr-42-run-1" --replace
 ```
+
+By default, uploading an existing ID fails. With `--replace`, the server validates and
+stores the ZIP before switching the existing bundle to the new content. Anyone with
+an active share link can see the new content. A failed replacement leaves the old
+content available. A missing ID creates a bundle as usual.
+
+If the response is lost, the switch may already have happened. Check
+`eb bundle info ci-results pr-42-run-1` on the same server and inspect the viewer
+before retrying.
 
 업로드 성공 시 bundle ID와 viewer URL을 출력합니다.
 
