@@ -240,6 +240,37 @@ describe("bundle query states", () => {
     expect(screen.getByText("Loading the current setup and sign-in state...")).toBeInTheDocument();
   });
 
+  it("requires the setup token and a 12-character password before creating an admin", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, "setupStatus").mockResolvedValueOnce({
+      needsSetup: true,
+      hasAdmin: false,
+      hasWorkspace: false,
+    });
+    const createAdmin = vi.spyOn(api, "setupAdmin").mockResolvedValueOnce({ user: mockAuthUser });
+    renderWithQueryClient(<SetupPage />);
+
+    const token = await screen.findByLabelText("Setup token");
+    expect(token).toHaveAttribute("type", "password");
+    const next = screen.getByRole("button", { name: "Next" });
+    await user.click(next);
+    expect(screen.getByText("Enter the setup token")).toBeVisible();
+    await user.type(token, "test-token");
+    const password = screen.getByLabelText("Password");
+    const confirm = screen.getByLabelText("Confirm password");
+    await user.type(password, "abcdefghijk");
+    await user.type(confirm, "abcdefghijk");
+    await user.click(next);
+    expect(screen.getByText("Password must be at least 12 characters")).toBeVisible();
+    expect(createAdmin).not.toHaveBeenCalled();
+
+    await user.type(password, "l");
+    await user.type(confirm, "l");
+    await user.click(next);
+    expect(createAdmin).toHaveBeenCalledWith("admin", "abcdefghijkl", "test-token");
+    expect(await screen.findByText("Verify storage connection")).toBeVisible();
+  });
+
   it("redirects half-finished setup to login with setup callback and visible recovery copy", async () => {
     mockAuthState = {
       user: null,

@@ -109,7 +109,7 @@ Images: .png .jpg .jpeg .gif .svg .webp .ico
 Text: .txt .log .csv .env
 Binary: all others (shown as download link)`;
 
-function hasToolAccess(authContext: McpAuthContext, required: McpToolAccess): boolean {
+export function hasToolAccess(authContext: McpAuthContext, required: McpToolAccess): boolean {
   if (required === "authenticated") return true;
   if (authContext.kind === "bypass") return true;
   if (authContext.kind === "instance-key") {
@@ -341,6 +341,8 @@ export function createMcpServer(
     { capabilities: { tools: {} } }
   );
 
+  const includeStorageDetails = hasToolAccess(authContext, "read");
+
   server.tool(
     "get_bundle_schema",
     "Returns the manifest.json schema, expected bundle zip structure, and upload instructions",
@@ -355,11 +357,16 @@ export function createMcpServer(
 
   server.tool(
     "get_storage_info",
-    "Returns the configured storage type, bucket, endpoint, and region (no secrets)",
+    "Returns the storage type. Read access also reveals the local path or S3 configuration without credentials.",
     async () => {
       const authError = requireToolAccess(authContext, "authenticated");
       if (authError) return authError;
       const env = getEnv();
+      if (!includeStorageDetails) {
+        return {
+          content: [{ type: "text" as const, text: JSON.stringify({ type: env.STORAGE_TYPE }, null, 2) }],
+        };
+      }
       const info =
         env.STORAGE_TYPE === "s3"
           ? {
@@ -386,7 +393,7 @@ export function createMcpServer(
       const authError = requireToolAccess(authContext, "authenticated");
       if (authError) return authError;
       return {
-        content: [{ type: "text" as const, text: generateLlmText() }],
+        content: [{ type: "text" as const, text: generateLlmText({ includeStorageDetails }) }],
       };
     }
   );
@@ -681,7 +688,7 @@ export function createMcpServer(
       mimeType: "text/plain",
     },
     (uri) => ({
-      contents: [{ uri: uri.href, mimeType: "text/plain", text: generateLlmText() }],
+      contents: [{ uri: uri.href, mimeType: "text/plain", text: generateLlmText({ includeStorageDetails }) }],
     })
   );
 

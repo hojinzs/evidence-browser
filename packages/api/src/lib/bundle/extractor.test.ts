@@ -1,4 +1,5 @@
 import fs from "fs";
+import os from "os";
 import path from "path";
 import { Readable } from "stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -136,7 +137,7 @@ function treePaths(entry: Awaited<ReturnType<typeof extractBundle>>): string[] {
 
 let originalEnv: NodeJS.ProcessEnv;
 
-describe("extractBundle ZIP guard behavior", () => {
+describe("extractBundle", () => {
   beforeEach(() => {
     originalEnv = { ...process.env };
     vi.clearAllMocks();
@@ -152,6 +153,73 @@ describe("extractBundle ZIP guard behavior", () => {
     await clearBundleCache();
     process.env = { ...originalEnv };
     resetEnv();
+  });
+
+  it("shares one complete extraction across concurrent cache misses", async () => {
+    setBundleZip(
+      [
+        { name: "manifest.json", content: validManifest("Shared") },
+        { name: "index.md", content: "# Shared" },
+        { name: "docs/detail.txt", content: "complete" },
+      ],
+      "shared"
+    );
+
+    const entries = await Promise.all(
+      Array.from({ length: 8 }, () => extractBundle("shared-fixture"))
+    );
+
+    expect(storageState.getBundleStream).toHaveBeenCalledTimes(1);
+    const first = entries[0];
+    for (const entry of entries) expect(entry).toBe(first);
+    expect(first.manifest.title).toBe("Shared");
+    expect(treePaths(first)).toEqual(["docs", "docs/detail.txt", "index.md", "manifest.json"]);
+    await expect(getFileContent(first.cacheDir, "docs/detail.txt")).resolves.toEqual(
+      Buffer.from("complete")
+    );
+  });
+
+  it("removes partial files after a shared failure and retries the same key", async () => {
+    await clearBundleCache();
+    setEnv({ MAX_FILE_COUNT: "1" });
+    setBundleZip(
+      [
+        { name: "manifest.json", content: validManifest("Retry") },
+        { name: "index.md", content: "# Retry" },
+      ],
+      "retry"
+    );
+
+    const attempts = [extractBundle("retry-fixture"), extractBundle("retry-fixture")];
+    await Promise.all(
+      attempts.map((attempt) => expect(attempt).rejects.toBeInstanceOf(FileCountLimitError))
+    );
+    expect(storageState.getBundleStream).toHaveBeenCalledTimes(1);
+    expect(await fs.promises.readdir(path.join(os.tmpdir(), "evidence-bundles"))).toEqual([]);
+
+    setEnv();
+    const entry = await extractBundle("retry-fixture");
+    expect(storageState.getBundleStream).toHaveBeenCalledTimes(2);
+    expect(treePaths(entry)).toEqual(["index.md", "manifest.json"]);
+  });
+
+  it("publishes a fresh directory when the same cache key expires", async () => {
+    setBundleZip(
+      [
+        { name: "manifest.json", content: validManifest("Fresh") },
+        { name: "index.md", content: "# Fresh" },
+      ],
+      "unchanged"
+    );
+    const expired = await extractBundle("expiry-fixture");
+    expired.lastAccessed = 0;
+
+    const fresh = await extractBundle("expiry-fixture");
+    expect(fresh.cacheDir).not.toBe(expired.cacheDir);
+    expect(storageState.getBundleStream).toHaveBeenCalledTimes(2);
+    await expect(getFileContent(fresh.cacheDir, "index.md")).resolves.toEqual(
+      Buffer.from("# Fresh")
+    );
   });
 
   it("skips traversal entries without extracting them", async () => {
