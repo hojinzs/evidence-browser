@@ -298,6 +298,85 @@ test("uploadBundle accepts DB-shaped snake_case bundle responses", async () => {
   }
 });
 
+function duplicateBundle(): Response {
+  return Response.json({ error: "Bundle already exists" }, { status: 409 });
+}
+
+test.each(["report", "override"])("upload --replace retries the same ZIP for %s", async (id) => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "eb-cli-test-"));
+  const filePath = path.join(tmpDir, "report.zip");
+  fs.writeFileSync(filePath, "zip bytes");
+  const endpoint = "https://eb.example.com/api/w/demo/bundle";
+  const fetchSpy = vi.spyOn(global, "fetch")
+    .mockRejectedValue(new Error("unexpected request"))
+    .mockResolvedValueOnce(duplicateBundle())
+    .mockResolvedValueOnce(new Response(null, { status: 204 }))
+    .mockResolvedValueOnce(Response.json({ bundle_id: id }, { status: 201 }));
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+
+  try {
+    await createCli().parseAsync([
+      "node", "eb", "upload", filePath, "--workspace", "demo",
+      "--url", "https://eb.example.com", "--api-key", "eb_upload", "--replace",
+      ...(id === "override" ? ["--bundle-id", id] : []),
+    ]);
+    const calls = fetchSpy.mock.calls;
+    assert.deepEqual(calls.map(([url, init]) => [url, init?.method]), [
+      [endpoint, "POST"],
+      [`${endpoint}s/${id}`, "DELETE"],
+      [endpoint, "POST"],
+    ]);
+    const form = calls[0][1]?.body;
+    assert.ok(form instanceof FormData);
+    assert.equal(form.get("bundleId"), id);
+    assert.equal(calls[2][1]?.body, form);
+    assert.equal(log.mock.calls[0][0], `Uploaded: ${id}`);
+  } finally {
+    log.mockRestore();
+    fetchSpy.mockRestore();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("upload only deletes a confirmed duplicate with explicit replacement and retries at most once", async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "eb-cli-test-"));
+  const filePath = path.join(tmpDir, "report.zip");
+  fs.writeFileSync(filePath, "zip bytes");
+  const opts = { url: "https://eb.example.com", apiKey: "eb_upload", workspace: "demo", filePath };
+  const fetchSpy = vi.spyOn(global, "fetch").mockRejectedValue(new Error("unexpected request"));
+  const methods = () => fetchSpy.mock.calls.map(([, init]) => init?.method);
+
+  try {
+    fetchSpy.mockResolvedValueOnce(duplicateBundle());
+    await assert.rejects(uploadBundle(opts), /--replace/);
+    assert.deepEqual(methods(), ["POST"]);
+
+    for (const response of [
+      Response.json({ error: "Invalid ZIP" }, { status: 400 }),
+      Response.json({ error: "Other conflict" }, { status: 409 }),
+      new Response("Bundle already exists", { status: 409 }),
+    ]) {
+      fetchSpy.mockClear().mockResolvedValueOnce(response);
+      await assert.rejects(uploadBundle({ ...opts, replace: true }), { status: response.status });
+      assert.deepEqual(methods(), ["POST"]);
+    }
+
+    fetchSpy.mockClear().mockResolvedValueOnce(duplicateBundle())
+      .mockResolvedValueOnce(Response.json({ error: "Forbidden" }, { status: 403 }));
+    await assert.rejects(uploadBundle({ ...opts, replace: true }), /Forbidden/);
+    assert.deepEqual(methods(), ["POST", "DELETE"]);
+
+    fetchSpy.mockClear().mockResolvedValueOnce(duplicateBundle())
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(duplicateBundle());
+    await assert.rejects(uploadBundle({ ...opts, replace: true }), /deleted/i);
+    assert.deepEqual(methods(), ["POST", "DELETE", "POST"]);
+  } finally {
+    fetchSpy.mockRestore();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
 test("upload command prints the canonical bundle landing URL", async () => {
   const previousFetch = global.fetch;
   const previousLog = console.log;

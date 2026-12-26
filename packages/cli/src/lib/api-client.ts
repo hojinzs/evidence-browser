@@ -58,6 +58,7 @@ export interface UploadOptions {
   filePath: string;
   workspace: string;
   bundleId?: string;
+  replace?: boolean;
   url: string;
   apiKey: string;
 }
@@ -156,22 +157,22 @@ function bundleApiPath(
   );
 }
 
-async function parseErrorResponse(res: Response): Promise<string> {
+async function parseErrorResponse(res: Response): Promise<{ message: string; structured: boolean }> {
   const text = await res.text().catch(() => "");
   if (!text) {
-    return res.statusText;
+    return { message: res.statusText, structured: false };
   }
 
   try {
     const json = JSON.parse(text) as { error?: string } | null;
-    if (json?.error) {
-      return json.error;
+    if (typeof json?.error === "string" && json.error) {
+      return { message: json.error, structured: true };
     }
   } catch {
     // Fall through to the raw body text below.
   }
 
-  return text;
+  return { message: text, structured: false };
 }
 
 function networkReason(error: unknown, depth = 0): string | undefined {
@@ -229,7 +230,7 @@ async function request(
   });
 
   if (!res.ok) {
-    const message = await parseErrorResponse(res);
+    const { message } = await parseErrorResponse(res);
     throw new ApiError(res.status, `Request failed (${res.status}): ${message}`);
   }
 
@@ -278,24 +279,43 @@ export async function uploadBundle(opts: UploadOptions): Promise<UploadResult> {
 
   const form = new FormData();
   form.append("file", new Blob([fileBuffer], { type: "application/zip" }), filename);
-  if (opts.bundleId) {
-    form.append("bundleId", opts.bundleId);
+  if (opts.bundleId || opts.replace) {
+    form.append("bundleId", candidate);
   }
 
-  const res = await fetchServer(endpoint, {
+  const post = () => fetchServer(endpoint, {
     method: "POST",
-    headers: {
-      Authorization: `Bearer ${opts.apiKey}`,
-    },
+    headers: { Authorization: `Bearer ${opts.apiKey}` },
     body: form,
   });
 
-  if (!res.ok) {
-    const message = await parseErrorResponse(res);
-    const detail = res.status === 400 ? formatZipError(message, filename) : message;
-    throw new ApiError(res.status, `Upload failed (${res.status}): ${detail}`);
+  const first = await post();
+  if (first.ok) return readUploadResult(first);
+
+  // Only the API's duplicate response confirms the ZIP passed upload validation.
+  const { message, structured } = await parseErrorResponse(first);
+  const duplicate = first.status === 409 && structured && message === "Bundle already exists";
+  if (!opts.replace || !duplicate) {
+    const detail = first.status === 400 ? formatZipError(message, filename) : message;
+    const hint = duplicate ? ". Use --replace to delete the existing bundle and retry." : "";
+    throw new ApiError(first.status, `Upload failed (${first.status}): ${detail}${hint}`);
   }
 
+  await deleteBundle({ ...opts, bundleId: candidate });
+  try {
+    const retry = await post();
+    if (!retry.ok) {
+      const failure = await parseErrorResponse(retry);
+      throw new ApiError(retry.status, `Upload failed (${retry.status}): ${failure.message}`);
+    }
+    return await readUploadResult(retry);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(`Original bundle "${candidate}" was deleted. Could not confirm replacement. ${reason}`);
+  }
+}
+
+async function readUploadResult(res: Response): Promise<UploadResult> {
   const data = await res.json() as {
     bundle?: { bundleId?: string; bundle_id?: string };
     bundleId?: string;
