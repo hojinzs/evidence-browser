@@ -12,6 +12,7 @@ describe("SPA static serving", () => {
   const tempDirs: string[] = [];
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     if (originalStaticRoot === undefined) {
       delete process.env.STATIC_ROOT;
     } else {
@@ -87,6 +88,22 @@ describe("SPA static serving", () => {
     const logged = JSON.parse(consoleError.mock.calls[0]?.[0] ?? "{}") as { path?: string };
     expect(logged.path).toBe("/api/upload/:token");
     consoleError.mockRestore();
+  });
+
+  it("serves the plain-text MCP guide before the SPA fallback", async () => {
+    const staticRoot = mkdtempSync(join(tmpdir(), "evidence-browser-spa-"));
+    tempDirs.push(staticRoot);
+    writeFileSync(join(staticRoot, "index.html"), "<!doctype html><title>Evidence Browser</title>");
+    vi.stubEnv("STATIC_ROOT", staticRoot);
+    vi.stubEnv("MCP_API_KEY", undefined);
+    resetEnv();
+
+    const response = await createApp().request("/llm.txt");
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")?.toLowerCase()).toBe("text/plain; charset=utf-8");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    await expect(response.text()).resolves.toContain("Storage Type:");
   });
 
   it("serves SPA fallback from STATIC_ROOT without copying to root web", async () => {

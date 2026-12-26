@@ -109,7 +109,7 @@ Images: .png .jpg .jpeg .gif .svg .webp .ico
 Text: .txt .log .csv .env
 Binary: all others (shown as download link)`;
 
-function hasToolAccess(authContext: McpAuthContext, required: McpToolAccess): boolean {
+export function hasToolAccess(authContext: McpAuthContext, required: McpToolAccess): boolean {
   if (required === "authenticated") return true;
   if (authContext.kind === "bypass") return true;
   if (authContext.kind === "instance-key") {
