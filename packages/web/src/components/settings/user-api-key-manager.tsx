@@ -114,7 +114,7 @@ export function UserApiKeyManager({ initialKeys }: UserApiKeyManagerProps) {
       )}
 
       <Card className="overflow-x-auto p-0">
-        <div className="grid min-w-min grid-cols-[minmax(10rem,1fr)_150px_80px_130px_130px_140px_56px] border-b border-border bg-white/3 px-4 py-3 text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
+        <div className="grid min-w-min grid-cols-[minmax(10rem,1fr)_150px_80px_130px_130px_140px_56px] border-b border-border bg-white/3 px-4 py-3 text-xs lg:text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
           <span>Name</span>
           <span>Prefix</span>
           <span>Scope</span>
@@ -138,7 +138,7 @@ export function UserApiKeyManager({ initialKeys }: UserApiKeyManagerProps) {
               <span className="truncate text-[13px] text-muted-foreground">{formatDate(key.last_used_at)}</span>
               <span className="truncate text-[13px] text-muted-foreground">{formatDate(key.created_at)}</span>
               <div className="flex justify-end">
-                <Button variant="ghost" size="sm" onClick={() => handleDelete(key.id)} aria-label="Delete key">
+                <Button variant="ghost" size="icon-sm" onClick={() => handleDelete(key.id)} aria-label="Delete key">
                   <Trash2 className="size-4 text-destructive" />
                 </Button>
               </div>

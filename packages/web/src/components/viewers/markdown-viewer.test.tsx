@@ -3,6 +3,21 @@ import { describe, expect, it } from "vitest";
 import { MarkdownViewer } from "./markdown-viewer";
 
 describe("MarkdownViewer", () => {
+  it("enlarges only standalone list links and leaves sentence links inline", () => {
+    render(
+      <MarkdownViewer
+        workspaceSlug="infra"
+        bundleId="pr-42-run-1"
+        currentFilePath="index.md"
+        content={"- [Log](#log)\n- Failure is described in [a long link](#details), then retried twice."}
+      />
+    );
+
+    const [standalone, sentence] = screen.getAllByRole("listitem");
+    expect(standalone).toHaveAttribute("data-link-only");
+    expect(sentence).not.toHaveAttribute("data-link-only");
+  });
+
   it("keeps relative bundle image sources after sanitization", () => {
     render(
       <MarkdownViewer

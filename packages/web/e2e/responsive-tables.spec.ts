@@ -52,7 +52,13 @@ for (const { path, heading, value, actions } of [
         });
       }
       for (const name of actions) {
-        await expect(card.getByRole("button", { name, exact: true })).toBeInViewport({ ratio: 1 });
+        const action = card.getByRole("button", { name, exact: true });
+        await expect(action).toBeInViewport({ ratio: 1 });
+        if (width < 1024 && name !== "Demote") {
+          const box = await action.boundingBox();
+          expect(box?.width).toBeGreaterThanOrEqual(40);
+          expect(box?.height).toBeGreaterThanOrEqual(40);
+        }
       }
       if (path === "/admin/workspaces") {
         await card.getByRole("button", { name: `Edit ${workspaceName}` }).click();

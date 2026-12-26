@@ -1,7 +1,7 @@
 import path from "node:path";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
-import { type APIRequestContext, expect, test } from "@playwright/test";
+import { type APIRequestContext, type Locator, expect, test } from "@playwright/test";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "../../..");
@@ -69,4 +69,58 @@ test("distinguishes workspace bundles with identical titles on mobile", async ({
       expect(await link.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     }
   }
+});
+
+async function expectTouchTarget(target: Locator) {
+  await expect(target).toBeVisible();
+  const box = await target.boundingBox();
+  expect(box?.width).toBeGreaterThanOrEqual(40);
+  expect(box?.height).toBeGreaterThanOrEqual(40);
+}
+
+test.describe("touch layouts", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+
+  test("admin navigation keeps the page heading near the top and follows history", async ({ page }) => {
+    await page.goto("/admin/users/");
+    const navigation = page.getByRole("combobox", { name: "Admin navigation" });
+    const heading = page.getByRole("heading", { name: "Users", exact: true });
+    for (const width of [360, 390, 768]) {
+      await page.setViewportSize({ width, height: 844 });
+      await expect(navigation).toHaveValue("/admin/users");
+      await expect(heading).toBeVisible();
+      expect((await heading.boundingBox())?.y).toBeLessThan(844 / 3);
+    }
+
+    await navigation.selectOption({ label: "Overview" });
+    await expect(page).toHaveURL(/\/admin$/);
+    await page.goBack();
+    await expect(navigation).toHaveValue("/admin/users");
+
+    await navigation.selectOption({ label: "Storage / System" });
+    await expect(page).toHaveURL(/\/admin\/system$/);
+    await page.goBack();
+    await expect(navigation).toHaveValue("/admin/users");
+
+    await page.setViewportSize({ width: 1280, height: 844 });
+    await expect(navigation).toBeHidden();
+    await expect(page.getByRole("link", { name: "Users", exact: true })).toBeVisible();
+  });
+
+  test("header actions, bundle deletion and Quick Links have room to tap", async ({ page, request }) => {
+    const bundleId = "sample-smoke";
+    const workspaceSlug = await uploadSamples(request, [bundleId]);
+    await page.goto("/");
+    const workspace = page.locator(`a[href="/w/${workspaceSlug}"]`);
+    await expect(workspace.getByText("1 bundles")).toHaveCSS("font-size", "12px");
+    await workspace.tap();
+    await expectTouchTarget(page.getByRole("button", { name: `Delete ${bundleId}` }));
+
+    await page.goto(`/w/${workspaceSlug}/b/${bundleId}`);
+    await expectTouchTarget(page.getByRole("link", { name: "Settings" }));
+    await expectTouchTarget(page.getByRole("button", { name: "Sign out" }));
+    await expectTouchTarget(page.getByRole("button", { name: "Toggle sidebar" }));
+    await expectTouchTarget(page.getByRole("button", { name: "Copy share link" }));
+    await expectTouchTarget(page.getByRole("link", { name: "Application log" }));
+  });
 });
