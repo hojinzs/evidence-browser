@@ -97,8 +97,8 @@ export function WorkspaceManager({ workspaces }: WorkspaceManagerProps) {
 
   return (
     <div className="space-y-3">
-      <Card className="overflow-hidden p-0">
-        <div className="grid grid-cols-[minmax(0,2fr)_180px_180px_180px_180px_120px_80px] border-b border-border bg-white/3 px-4 py-3 text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
+      <Card className="@container overflow-x-auto p-0">
+        <div className="grid min-w-min grid-cols-[minmax(10rem,1fr)_180px_180px_180px_180px_120px_80px] border-b border-border bg-white/3 px-4 py-3 text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
           <span>Name</span>
           <span>Slug</span>
           <span>Bundles</span>
@@ -108,12 +108,12 @@ export function WorkspaceManager({ workspaces }: WorkspaceManagerProps) {
           <span />
         </div>
         {workspaces.length === 0 ? (
-          <div className="px-4 py-8 text-center text-[13px] text-muted-foreground">No workspaces found.</div>
+          <div className="sticky left-0 px-4 py-8 text-center text-[13px] text-muted-foreground">No workspaces found.</div>
         ) : (
           workspaces.map((workspace) => (
-            <div key={workspace.id} className="border-b border-border last:border-b-0">
-              <div className="grid grid-cols-[minmax(0,2fr)_180px_180px_180px_180px_120px_80px] items-center px-4 py-3">
-                <span className="truncate text-[14px]">{workspace.name}</span>
+            <div key={workspace.id} className="min-w-min border-b border-border last:border-b-0">
+              <div className="grid min-w-min grid-cols-[minmax(10rem,1fr)_180px_180px_180px_180px_120px_80px] items-center px-4 py-3">
+                <span className="wrap-anywhere pr-3 text-[14px]">{workspace.name}</span>
                 <span className="truncate font-mono text-[13px] text-muted-foreground">{workspace.slug}</span>
                 <span className="truncate text-[13px] text-muted-foreground">{workspace.bundle_count}</span>
                 <span className="truncate text-[13px] text-muted-foreground">{formatDate(workspace.created_at)}</span>
@@ -137,7 +137,7 @@ export function WorkspaceManager({ workspaces }: WorkspaceManagerProps) {
               {editingId === workspace.id && (
                 <form
                   onSubmit={(e) => void handleUpdate(e, workspace.id)}
-                  className="border-t border-border bg-white/2 px-4 py-4"
+                  className="sticky left-0 w-[100cqw] border-t border-border bg-white/2 px-4 py-4"
                   aria-label={`${workspace.name} workspace settings`}
                 >
                   <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
