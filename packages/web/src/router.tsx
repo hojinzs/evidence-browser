@@ -23,6 +23,7 @@ import { FileViewer, MarkdownViewer } from "@/components/viewers";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { SidebarNavItem } from "@/components/ui/sidebar-nav-item";
 import { UserList } from "@/components/admin/user-list";
 import { WorkspaceManager } from "@/components/admin/workspace-manager";
@@ -335,10 +336,16 @@ function LoginPage() {
   );
 }
 
-function WorkspacesPage() {
+export function WorkspacesPage() {
   const auth = useAuth();
   const workspacesQuery = useQuery({ queryKey: ["workspaces"], queryFn: api.getWorkspaces, enabled: auth.isAuthenticated });
   const isAdmin = auth.user?.role === "admin";
+  const [search, setSearch] = React.useState("");
+  const query = search.trim().toLowerCase();
+  const workspaces = workspacesQuery.data?.workspaces ?? [];
+  const visibleWorkspaces = workspaces.filter(
+    (ws) => ws.name.toLowerCase().includes(query) || ws.slug.toLowerCase().includes(query),
+  );
 
   return (
     <RequireAuth>
@@ -346,32 +353,38 @@ function WorkspacesPage() {
         <Header
           title="Workspaces"
           userName={auth.user?.username}
-          nav={
-            <>
-              <span className="rounded-md bg-white/7 px-3 py-2 text-[20px] font-medium text-foreground sm:text-[13px]">Workspaces</span>
-              <span className="px-3 py-2 text-[13px] text-muted-foreground">Bundles</span>
-              {isAdmin && <Link to="/admin" className="px-3 py-2 text-[13px] text-muted-foreground transition-colors duration-150 hover:text-foreground">Admin</Link>}
-            </>
-          }
+          nav={isAdmin && <Link to="/admin" className="px-3 py-2 text-[13px] text-muted-foreground transition-colors duration-150 hover:text-foreground">Admin</Link>}
         />
         <main className="app-fade-up page-frame py-12">
-          <div className="mb-7 flex items-end gap-6">
+          <div className="mb-7 flex flex-col gap-3 sm:flex-row sm:items-end sm:gap-6">
             <div>
               <h2 className="text-[20px] font-semibold">Workspaces</h2>
               <p className="mt-1 text-[13px] text-muted-foreground">Browse and manage your evidence workspaces.</p>
             </div>
-            <div className="h-px flex-1 bg-border" />
+            <div className="hidden h-px flex-1 bg-border sm:block" />
+            {workspaces.length > 0 && (
+              <Input
+                type="search"
+                aria-label="Search workspaces"
+                placeholder="Search by name or slug"
+                className="sm:w-64"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+              />
+            )}
           </div>
           {workspacesQuery.isLoading ? (
             <Card className="p-10 text-center text-muted-foreground">Loading workspaces...</Card>
-          ) : workspacesQuery.data?.workspaces.length ? (
+          ) : visibleWorkspaces.length ? (
             <Card className="overflow-hidden p-0">
-              {workspacesQuery.data.workspaces.map((ws) => (
+              {visibleWorkspaces.map((ws) => (
                 <WorkspaceCard key={ws.id} slug={ws.slug} name={ws.name} description={ws.description} bundleCount={ws.bundle_count} />
               ))}
             </Card>
           ) : (
-            <Card className="p-10 text-center text-muted-foreground">No workspaces found</Card>
+            <Card role="status" className="p-10 text-center text-muted-foreground">
+              {workspaces.length ? "No matching workspaces" : "No workspaces found"}
+            </Card>
           )}
         </main>
       </div>
@@ -381,7 +394,7 @@ function WorkspacesPage() {
 
 export function WorkspacePage() {
   const { ws } = workspaceRoute.useParams();
-  return <WorkspacePageContent ws={ws} />;
+  return <WorkspacePageContent key={ws} ws={ws} />;
 }
 
 export function WorkspacePageContent({ ws }: { ws: string }) {
@@ -394,6 +407,12 @@ export function WorkspacePageContent({ ws }: { ws: string }) {
   const [deletingBundleId, setDeletingBundleId] = React.useState<string | null>(null);
   const [loadingDemoBundle, setLoadingDemoBundle] = React.useState(false);
   const workspace = workspacesQuery.data?.workspaces.find((item) => item.slug === ws);
+  const [search, setSearch] = React.useState("");
+  const query = search.trim().toLowerCase();
+  const bundles = bundlesQuery.data?.bundles ?? [];
+  const visibleBundles = bundles.filter(
+    (bundle) => bundle.title?.toLowerCase().includes(query) || bundle.bundle_id.toLowerCase().includes(query),
+  );
 
   React.useEffect(() => {
     if (!workspacesQuery.isLoading && !workspacesQuery.isError && !workspace) {
@@ -446,7 +465,7 @@ export function WorkspacePageContent({ ws }: { ws: string }) {
               {workspace?.description && <p className="mt-1 text-[13px] text-muted-foreground">{workspace.description}</p>}
             </div>
             <div className="h-px flex-1 bg-border" />
-            <Badge variant="neutral">{bundlesQuery.data?.bundles.length ?? 0} bundles</Badge>
+            <Badge variant="neutral">{bundles.length} bundles</Badge>
           </div>
           <div className="space-y-8">
             {workspacesQuery.isError ? (
@@ -459,7 +478,19 @@ export function WorkspacePageContent({ ws }: { ws: string }) {
               <>
                 {auth.user?.role === "admin" && <UploadForm workspaceSlug={ws} onUploaded={() => void queryClient.invalidateQueries({ queryKey: ["bundles", ws] })} />}
                 <section>
-                  <h3 className="mb-3 text-lg font-semibold">Recent Bundles</h3>
+                  <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <h3 className="text-lg font-semibold">Recent Bundles</h3>
+                    {bundles.length > 0 && (
+                      <Input
+                        type="search"
+                        aria-label="Search bundles"
+                        placeholder="Search by title or bundle ID"
+                        className="sm:w-64"
+                        value={search}
+                        onChange={(event) => setSearch(event.target.value)}
+                      />
+                    )}
+                  </div>
                   {bundleError && <p className="mb-3 text-sm text-destructive">{bundleError}</p>}
                   {bundlesQuery.isLoading ? (
                     <Card className="p-10 text-center text-muted-foreground">Loading bundles...</Card>
@@ -469,9 +500,9 @@ export function WorkspacePageContent({ ws }: { ws: string }) {
                       <p className="mt-2 text-sm text-muted-foreground">Bundles for workspace <span className="font-mono text-foreground">{ws}</span> could not be loaded.</p>
                       <p className="mt-2 text-sm text-destructive">{getErrorMessage(bundlesQuery.error, "The bundle list request failed.")}</p>
                     </Card>
-                  ) : bundlesQuery.data?.bundles.length ? (
+                  ) : visibleBundles.length ? (
                     <Card className="overflow-hidden p-0">
-                      {bundlesQuery.data.bundles.map((bundle) => (
+                      {visibleBundles.map((bundle) => (
                         <BundleCard
                           key={bundle.id}
                           title={bundle.title || bundle.bundle_id}
@@ -486,6 +517,8 @@ export function WorkspacePageContent({ ws }: { ws: string }) {
                         />
                       ))}
                     </Card>
+                  ) : bundles.length ? (
+                    <Card role="status" className="p-10 text-center text-muted-foreground">No matching bundles</Card>
                   ) : (
                     <Card className="flex flex-col items-center gap-4 p-10 text-center">
                       <div>
