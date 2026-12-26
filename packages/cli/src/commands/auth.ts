@@ -1,4 +1,5 @@
 import { Command } from "commander";
+import { text } from "node:stream/consumers";
 import os from "os";
 import readline from "readline";
 import { ApiError, type ApiKeySummary, listApiKeys } from "../lib/api-client";
@@ -30,14 +31,7 @@ export function promptSecret(question: string): Promise<string> {
     const isTTY = stdin.isTTY === true && typeof stdin.setRawMode === "function";
 
     if (!isTTY) {
-      const rl = readline.createInterface({
-        input: process.stdin,
-        output: process.stdout,
-      });
-      rl.question(question, (answer) => {
-        rl.close();
-        resolve(answer.trim());
-      });
+      reject(new Error("A terminal is required for the API key prompt. Use --api-key-stdin."));
       return;
     }
 
@@ -98,11 +92,8 @@ export async function validateApiKey(
     const result = await listApiKeys({ url, apiKey });
     return result.keys;
   } catch (err) {
-    if (err instanceof Error) {
-      if (err instanceof ApiError && err.status === 401) {
-        throw new ApiError(401, "Invalid API key");
-      }
-      throw new Error(`Cannot reach server: ${err.message}`);
+    if (err instanceof ApiError && err.status === 401) {
+      throw new ApiError(401, "Invalid API key");
     }
     throw err;
   }
@@ -119,10 +110,17 @@ export function registerAuth(program: Command): void {
   program
     .command("login [url]")
     .description("Save server URL and API key to the local config file")
-    .action(async (urlArg: string | undefined) => {
+    .option("--api-key-stdin", "Read the API key from standard input (requires a server URL)")
+    .action(async (urlArg: string | undefined, opts: { apiKeyStdin?: boolean }) => {
       try {
+        if (!opts.apiKeyStdin && !process.stdin.isTTY) {
+          throw new Error("Login requires a terminal. Pipe the API key to eb login <url> --api-key-stdin.");
+        }
+        if (opts.apiKeyStdin && process.stdin.isTTY) {
+          throw new Error("Pipe the API key to stdin or omit --api-key-stdin for a hidden prompt.");
+        }
         let url = urlArg?.trim();
-        if (!url) {
+        if (!url && !opts.apiKeyStdin) {
           url = await promptText("Server URL: ");
         }
         if (!url) {
@@ -130,9 +128,15 @@ export function registerAuth(program: Command): void {
         }
         url = url.replace(/\/+$/, "");
 
-        const apiKey = await promptSecret("API key: ");
+        const apiKey = opts.apiKeyStdin
+          ? (await text(process.stdin)).trim()
+          : await promptSecret("API key: ");
         if (!apiKey) {
           throw new Error("API key is required.");
+        }
+        // Header validation errors can include the rejected credential.
+        if (/[^\x21-\x7e]/.test(apiKey)) {
+          throw new Error("Expected a single API key without whitespace or special control characters.");
         }
 
         await validateApiKey(url, apiKey);
@@ -143,7 +147,7 @@ export function registerAuth(program: Command): void {
         const displayPath = displayConfigPath(getConfigPath());
         console.log("✓ Logged in");
         console.log(`  Server:  ${url}`);
-        console.log(`  Key:     ${maskApiKey(apiKey)}`);
+        if (!opts.apiKeyStdin) console.log(`  Key:     ${maskApiKey(apiKey)}`);
         console.log(`  Saved:   ${displayPath}`);
       } catch (err) {
         handleCommandError(err);
