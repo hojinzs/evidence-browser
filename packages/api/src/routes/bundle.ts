@@ -3,7 +3,7 @@ import path from "path";
 import { Hono, type Context } from "hono";
 import { authenticate, requireUpload, type AppVariables } from "@/middleware/auth";
 import { findWorkspaceBySlug } from "@/lib/db/workspaces";
-import { findBundle, listBundles, createBundle, deleteBundle } from "@/lib/db/bundles";
+import { findBundle, listBundles, deleteBundle } from "@/lib/db/bundles";
 import {
   createBundleShareToken,
   findActiveBundleShareToken,
@@ -11,13 +11,12 @@ import {
   revokeBundleShareToken,
 } from "@/lib/db/share-tokens";
 import { getStorageAdapter } from "@/lib/storage";
-import { storageKey } from "@/lib/url";
 import { validateBundleZip, extractBundle, getFileContent } from "@/lib/bundle/extractor";
 import { validateBundleSize } from "@/lib/bundle/upload-validation";
 import { getEnv } from "@/config/env";
 import { ensureWithinRoot, validatePathSafety } from "@/lib/bundle/security";
 import { getMimeType } from "@evidence-browser/shared/files/detect";
-import { uploadBundleFromMultipart } from "@/lib/bundle/upload-service";
+import { storeValidatedBundle, uploadBundleFromMultipart } from "@/lib/bundle/upload-service";
 
 const CSP_HEADER = "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'";
 export const HTML_PREVIEW_CSP_HEADER = [
@@ -46,15 +45,6 @@ function findSampleBundlePath(): string | null {
   ];
 
   return candidates.find((candidate) => fs.existsSync(candidate)) ?? null;
-}
-
-function isUniqueConstraintError(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    (error as { code?: unknown }).code === "SQLITE_CONSTRAINT_UNIQUE"
-  );
 }
 
 bundle.get("/:ws/bundle", authenticate, (c) => {
@@ -216,31 +206,21 @@ bundle.post("/:ws/bundle/demo", requireUpload, async (c) => {
     return c.json({ error: error instanceof Error ? error.message : "Bundle validation failed" }, 400);
   }
 
-  const storage = getStorageAdapter();
-  if (!storage.putBundle) {
-    return c.json({ error: "Storage adapter does not support upload" }, 501);
+  const result = await storeValidatedBundle({
+    workspace,
+    uploadedBy: user.id,
+    bundleId: DEMO_BUNDLE_ID,
+    title,
+    buffer,
+  });
+  if (!result.ok) {
+    if (result.status === 409) {
+      const racedBundle = findBundle(workspace.id, DEMO_BUNDLE_ID);
+      if (racedBundle) return c.json({ bundle: racedBundle }, 200);
+    }
+    return c.json({ error: result.error }, result.status);
   }
-
-  const key = storageKey(ws, DEMO_BUNDLE_ID);
-  await storage.putBundle(key, buffer);
-
-  try {
-    const created = createBundle({
-      bundleId: DEMO_BUNDLE_ID,
-      workspaceId: workspace.id,
-      title,
-      storageKey: key,
-      sizeBytes: buffer.byteLength,
-      uploadedBy: user.id,
-    });
-
-    return c.json({ bundle: created }, 201);
-  } catch (error) {
-    if (!isUniqueConstraintError(error)) throw error;
-    const racedBundle = findBundle(workspace.id, DEMO_BUNDLE_ID);
-    if (racedBundle) return c.json({ bundle: racedBundle }, 200);
-    throw error;
-  }
+  return c.json({ bundle: result.bundle }, result.status);
 });
 
 bundle.post("/:ws/bundle", requireUpload, async (c) => {
@@ -251,6 +231,7 @@ bundle.post("/:ws/bundle", requireUpload, async (c) => {
 
   const result = await uploadBundleFromMultipart({
     request: c.req.raw,
+    replace: c.req.query("replace") === "true",
     workspace,
     uploadedBy: user.id,
   });

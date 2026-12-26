@@ -345,15 +345,19 @@ function LoginPage() {
   );
 }
 
+function normalizeSearchText(value: string) {
+  return value.normalize("NFC").toLowerCase();
+}
+
 export function WorkspacesPage() {
   const auth = useAuth();
   const workspacesQuery = useQuery({ queryKey: ["workspaces"], queryFn: api.getWorkspaces, enabled: auth.isAuthenticated });
   const isAdmin = auth.user?.role === "admin";
   const [search, setSearch] = React.useState("");
-  const query = search.trim().toLowerCase();
+  const query = normalizeSearchText(search.trim());
   const workspaces = workspacesQuery.data?.workspaces ?? [];
   const visibleWorkspaces = workspaces.filter(
-    (ws) => ws.name.toLowerCase().includes(query) || ws.slug.toLowerCase().includes(query),
+    (ws) => normalizeSearchText(ws.name).includes(query) || normalizeSearchText(ws.slug).includes(query),
   );
 
   return (
@@ -421,10 +425,10 @@ export function WorkspacePageContent({ ws }: { ws: string }) {
   const [deletingBundleId, setDeletingBundleId] = React.useState<string | null>(null);
   const [loadingDemoBundle, setLoadingDemoBundle] = React.useState(false);
   const [search, setSearch] = React.useState("");
-  const query = search.trim().toLowerCase();
+  const query = normalizeSearchText(search.trim());
   const bundles = bundlesQuery.data?.bundles ?? [];
   const visibleBundles = bundles.filter(
-    (bundle) => bundle.title?.toLowerCase().includes(query) || bundle.bundle_id.toLowerCase().includes(query),
+    (bundle) => normalizeSearchText(bundle.title ?? "").includes(query) || normalizeSearchText(bundle.bundle_id).includes(query),
   );
 
   async function refreshWorkspaceBundles() {

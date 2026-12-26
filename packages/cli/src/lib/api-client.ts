@@ -283,35 +283,26 @@ export async function uploadBundle(opts: UploadOptions): Promise<UploadResult> {
     form.append("bundleId", candidate);
   }
 
-  const post = () => fetchServer(endpoint, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${opts.apiKey}` },
-    body: form,
-  });
-
-  const first = await post();
-  if (first.ok) return readUploadResult(first);
-
-  // Only the API's duplicate response confirms the ZIP passed upload validation.
-  const { message, structured } = await parseErrorResponse(first);
-  const duplicate = first.status === 409 && structured && message === "Bundle already exists";
-  if (!opts.replace || !duplicate) {
-    const detail = first.status === 400 ? formatZipError(message, filename) : message;
-    const hint = duplicate ? ". Use --replace to delete the existing bundle and retry." : "";
-    throw new ApiError(first.status, `Upload failed (${first.status}): ${detail}${hint}`);
-  }
-
-  await deleteBundle({ ...opts, bundleId: candidate });
   try {
-    const retry = await post();
-    if (!retry.ok) {
-      const failure = await parseErrorResponse(retry);
-      throw new ApiError(retry.status, `Upload failed (${retry.status}): ${failure.message}`);
-    }
-    return await readUploadResult(retry);
+    const res = await fetchServer(opts.replace ? `${endpoint}?replace=true` : endpoint, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${opts.apiKey}` },
+      body: form,
+    });
+    if (res.ok) return await readUploadResult(res);
+
+    const { message, structured } = await parseErrorResponse(res);
+    const duplicate = res.status === 409 && structured && message === "Bundle already exists";
+    const detail = res.status === 400 ? formatZipError(message, filename) : message;
+    const hint = duplicate && !opts.replace ? ". Use --replace to update it and keep its share links." : "";
+    throw new ApiError(res.status, `Upload failed (${res.status}): ${detail}${hint}`);
   } catch (error) {
+    if (!opts.replace || (error instanceof ApiError && error.status < 500)) throw error;
+
     const reason = error instanceof Error ? error.message : String(error);
-    throw new Error(`Original bundle "${candidate}" was deleted. Could not confirm replacement. ${reason}`);
+    const guidance = `Could not confirm replacement. Run "eb bundle info ${opts.workspace} ${candidate}" on the same server before retrying.`;
+    const message = `${reason} ${guidance}`;
+    throw error instanceof ApiError ? new ApiError(error.status, message) : new Error(message);
   }
 }
 

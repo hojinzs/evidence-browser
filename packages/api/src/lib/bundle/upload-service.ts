@@ -1,16 +1,18 @@
+import { randomUUID } from "crypto";
 import fs from "fs";
 import os from "os";
 import path from "path";
 import type { Workspace } from "@evidence-browser/shared/api/types";
 import { getEnv } from "@/config/env";
-import { validateBundleZip } from "@/lib/bundle/extractor";
+import { extractBundle, validateBundleZip } from "@/lib/bundle/extractor";
 import {
   deriveAndValidateBundleId,
   validateBundleId,
   validateBundleSize,
   validateUploadedFile,
 } from "@/lib/bundle/upload-validation";
-import { createBundle, deleteBundle, type BundleRow } from "@/lib/db/bundles";
+import { createBundle, findBundle, findBundleByStorageKey, replaceBundle, type BundleRow } from "@/lib/db/bundles";
+import { findUserPublicById } from "@/lib/db/users";
 import { getStorageAdapter } from "@/lib/storage";
 import { storageKey } from "@/lib/url";
 
@@ -19,6 +21,7 @@ export type MultipartBundleUploadOptions = {
   workspace: Workspace;
   uploadedBy: string;
   pinnedBundleId?: string;
+  replace?: boolean;
 };
 
 export type MultipartBundleUploadResult =
@@ -74,14 +77,13 @@ export async function uploadBundleFromMultipart(
     return { ok: false, status: sizeResult.error.status, error: sizeResult.error.message };
   }
 
+  let title: string | null;
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "evidence-upload-"));
   const tmpZip = path.join(tmpDir, "upload.zip");
 
   try {
     fs.writeFileSync(tmpZip, buffer);
-    const key = storageKey(options.workspace.slug, bundleId);
 
-    let title: string | null = null;
     try {
       title = (await validateBundleZip(tmpZip, {
         maxEntries: env.MAX_FILE_COUNT,
@@ -96,40 +98,81 @@ export async function uploadBundleFromMultipart(
         error: error instanceof Error ? error.message : "Bundle validation failed",
       };
     }
-
-    const storage = getStorageAdapter();
-    if (!storage.putBundle) {
-      return { ok: false, status: 501, error: "Storage adapter does not support upload" };
-    }
-    let bundle: BundleRow;
-    try {
-      bundle = createBundle({
-        bundleId,
-        workspaceId: options.workspace.id,
-        title,
-        storageKey: key,
-        sizeBytes: buffer.byteLength,
-        uploadedBy: options.uploadedBy,
-      });
-    } catch (error) {
-      if (isSqliteConstraint(error, "UNIQUE")) {
-        return { ok: false, status: 409, error: "Bundle already exists" };
-      }
-      if (isSqliteConstraint(error, "FOREIGNKEY")) {
-        return { ok: false, status: 400, error: "Invalid uploader" };
-      }
-      throw error;
-    }
-
-    try {
-      await storage.putBundle(key, buffer);
-    } catch (error) {
-      deleteBundle(bundle.id);
-      throw error;
-    }
-
-    return { ok: true, status: 201, bundle };
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  return storeValidatedBundle({
+    workspace: options.workspace,
+    uploadedBy: options.uploadedBy,
+    replace: options.replace,
+    bundleId,
+    buffer,
+    title,
+  });
+}
+
+export async function storeValidatedBundle(options: {
+  workspace: Workspace;
+  uploadedBy: string;
+  replace?: boolean;
+  bundleId: string;
+  buffer: Buffer;
+  title: string | null;
+}): Promise<MultipartBundleUploadResult> {
+  const { workspace, uploadedBy, bundleId, buffer, title } = options;
+  const storage = getStorageAdapter();
+  if (!storage.putBundle) {
+    return { ok: false, status: 501, error: "Storage adapter does not support upload" };
+  }
+
+  const previous = findBundle(workspace.id, bundleId);
+  if (previous && !options.replace) {
+    return { ok: false, status: 409, error: "Bundle already exists" };
+  }
+  if (!findUserPublicById(uploadedBy)) {
+    return { ok: false, status: 400, error: "Invalid uploader" };
+  }
+
+  // Never reuse an object key, even after delete/re-create. The separator is
+  // outside the bundle ID alphabet, so legacy objects cannot collide either.
+  const key = `${storageKey(workspace.slug, bundleId)}~${randomUUID()}`;
+  const data = {
+    bundleId,
+    workspaceId: workspace.id,
+    title,
+    storageKey: key,
+    sizeBytes: buffer.byteLength,
+    uploadedBy,
+  };
+  let cleanupKey: string | undefined = key;
+  try {
+    await storage.putBundle(key, buffer);
+    // Exercise the same read and extraction path as a share link before switching.
+    if (previous) await extractBundle(key);
+    const bundle = previous ? replaceBundle(previous, data) : createBundle(data);
+    if (!bundle) {
+      return { ok: false, status: 409, error: "Bundle changed during upload" };
+    }
+    cleanupKey = previous?.storage_key;
+    return { ok: true, status: 201, bundle };
+  } catch (error) {
+    if (isSqliteConstraint(error, "UNIQUE")) {
+      return { ok: false, status: 409, error: "Bundle already exists" };
+    }
+    if (isSqliteConstraint(error, "FOREIGNKEY")) {
+      return { ok: false, status: 400, error: "Invalid uploader" };
+    }
+    throw error;
+  } finally {
+    // If the database outcome is uncertain, leave the object alone. Cleanup
+    // must never turn a committed replacement into an apparent failure.
+    if (cleanupKey && storage.deleteBundle) {
+      try {
+        if (!findBundleByStorageKey(cleanupKey)) await storage.deleteBundle(cleanupKey);
+      } catch (error) {
+        console.warn("Could not clean up bundle storage", cleanupKey, error);
+      }
+    }
   }
 }

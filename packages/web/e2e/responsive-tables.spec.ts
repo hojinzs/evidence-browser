@@ -3,11 +3,12 @@ import { expect, test } from "@playwright/test";
 const username = "review-admin";
 const keyName = "Continuous integration uploads";
 const workspaceName = "Release verification workspace";
+const workspaceSlug = "very-long-workspace-slug-for-the-payments-team-production";
 
 test.beforeEach(async ({ page }) => {
   const now = new Date().toISOString();
   const user = { id: "user", username, role: "admin", created_at: now, updated_at: now };
-  const workspace = { id: "ws", name: workspaceName, slug: "release", bundle_count: 2, created_at: now, updated_at: now };
+  const workspace = { id: "ws", name: workspaceName, slug: workspaceSlug, bundle_count: 2, created_at: now, updated_at: now };
   const key = {
     id: "key", username, name: keyName, scope: "upload", key_prefix: "eb_3363984c",
     created_at: now, last_used_at: now, expires_at: now,
@@ -30,12 +31,16 @@ for (const { path, heading, value, actions } of [
       await page.setViewportSize({ width, height: 900 });
       await page.goto(path);
       const card = page.locator('[data-slot="card"]').filter({ hasText: value });
-      for (const text of [heading, value]) {
+      const columns = [heading, value];
+      if (path === "/admin/workspaces") columns.push(workspaceSlug);
+      for (const text of columns) {
         const cell = card.getByText(text, { exact: true });
+        if (text === workspaceSlug) await cell.scrollIntoViewIfNeeded();
         await expect(cell).toBeInViewport({ ratio: 1 });
         expect(await cell.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true);
       }
 
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
       if (width >= 1280) {
         expect(await card.evaluate((el) => el.scrollLeft === 0 && el.scrollWidth <= el.clientWidth)).toBe(true);
         const dates = card.getByText(/^\d{1,2}\/\d{1,2}\/\d{4}/);
