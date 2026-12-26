@@ -8,6 +8,7 @@ import { handleCommandError } from "../lib/output";
 interface UploadCommandOptions extends ServerOptionsInput {
   workspace: string;
   bundleId?: string;
+  replace?: boolean;
 }
 
 export function registerUpload(program: Command): void {
@@ -17,6 +18,7 @@ export function registerUpload(program: Command): void {
       .description("Upload a bundle ZIP to an Evidence Browser instance")
       .requiredOption("--workspace <slug>", "Workspace slug")
       .option("--bundle-id <id>", "Override bundle ID (default: derived from filename)")
+      .option("--replace", "Delete the existing bundle and its share links, then retry once. A failed retry can leave the bundle deleted.")
   ).action(async (file: string, opts: UploadCommandOptions) => {
     try {
       const absPath = path.resolve(file);
@@ -35,6 +37,7 @@ export function registerUpload(program: Command): void {
         workspace: opts.workspace,
         apiKey: server.apiKey,
         bundleId: opts.bundleId,
+        replace: opts.replace,
       });
       console.log(`Uploaded: ${result.bundleId}`);
       console.log(`  View: ${server.url.replace(/\/$/, "")}/w/${opts.workspace}/b/${result.bundleId}`);

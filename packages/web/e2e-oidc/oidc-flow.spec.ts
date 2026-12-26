@@ -7,12 +7,18 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "../../..");
 const sampleBundlePath = path.join(repoRoot, "examples", "sample.zip");
 
-async function seedDefaultWorkspace(request: APIRequestContext) {
-  const status = await request.get("/api/setup/status");
+async function seedDefaultWorkspace(request: APIRequestContext, baseURL: string | undefined) {
+  // Playwright sends Secure cookies over HTTP on localhost but not on 127.0.0.1.
+  const setup = new URL("/api/setup/", baseURL);
+  if (setup.protocol === "http:" && setup.hostname === "127.0.0.1") {
+    setup.hostname = "localhost";
+  }
+
+  const status = await request.get(new URL("status", setup).href);
   expect(status.ok()).toBe(true);
   if ((await status.json()).hasAdmin) return;
 
-  const admin = await request.post("/api/setup/admin", {
+  const admin = await request.post(new URL("admin", setup).href, {
     data: {
       username: `setup-${Date.now()}`,
       password: "oidc-test-password",
@@ -21,7 +27,7 @@ async function seedDefaultWorkspace(request: APIRequestContext) {
   });
   expect(admin.status()).toBe(200);
 
-  const workspace = await request.post("/api/setup/workspace", {
+  const workspace = await request.post(new URL("workspace", setup).href, {
     data: {
       slug: "default",
       name: "Default",
@@ -95,7 +101,7 @@ test.describe("OIDC authorization-code flow with Dex", () => {
     page,
     request,
   }) => {
-    await seedDefaultWorkspace(request);
+    await seedDefaultWorkspace(request, baseURL);
 
     await signInWithDex(page, "/");
     await expect(page.getByRole("heading", { name: "Workspaces", level: 2 })).toBeVisible();
@@ -148,8 +154,8 @@ test.describe("OIDC authorization-code flow with Dex", () => {
     await apiContext.close();
   });
 
-  test("maps a real provider admin-group claim to the admin role", async ({ page, request }) => {
-    await seedDefaultWorkspace(request);
+  test("maps a real provider admin-group claim to the admin role", async ({ baseURL, page, request }) => {
+    await seedDefaultWorkspace(request, baseURL);
 
     await signInWithDex(page, "/admin", "mock");
     await expect(page.getByRole("heading", { name: "Admin" })).toBeVisible();
