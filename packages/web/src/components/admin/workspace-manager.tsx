@@ -114,7 +114,7 @@ export function WorkspaceManager({ workspaces }: WorkspaceManagerProps) {
             <div key={workspace.id} className="min-w-min border-b border-border last:border-b-0">
               <div className="grid min-w-min grid-cols-[minmax(10rem,1fr)_110px_90px_180px_180px_120px_80px] items-center px-4 py-3">
                 <span className="wrap-anywhere pr-3 text-[14px]">{workspace.name}</span>
-                <span className="truncate font-mono text-[13px] text-muted-foreground">{workspace.slug}</span>
+                <span className="wrap-anywhere pr-3 font-mono text-[13px] text-muted-foreground">{workspace.slug}</span>
                 <span className="truncate text-[13px] text-muted-foreground">{workspace.bundle_count}</span>
                 <span className="truncate text-[13px] text-muted-foreground">{formatDate(workspace.created_at)}</span>
                 <span className="truncate text-[13px] text-muted-foreground">{formatDate(workspace.updated_at)}</span>

@@ -53,11 +53,11 @@ export function BundleCard({
           <FileArchive className="size-4 text-muted-foreground" />
         </div>
         <div className="min-w-0 flex-1 max-md:contents">
-          <p className={cn("col-span-2 wrap-anywhere text-[14px] font-medium md:truncate", title !== bundleId && "max-md:line-clamp-2")}>
+          <p className={cn("col-span-2 wrap-anywhere text-[14px] font-medium", title !== bundleId && "max-md:line-clamp-2 md:truncate")}>
             {title}
           </p>
           {title !== bundleId && (
-            <p className="col-span-2 wrap-anywhere font-mono text-xs text-muted-foreground md:hidden">{bundleId}</p>
+            <p className="col-span-2 wrap-anywhere font-mono text-xs text-muted-foreground">{bundleId}</p>
           )}
           <p className="truncate text-[13px] text-muted-foreground">Uploaded by {uploadedBy}</p>
         </div>
