@@ -1,5 +1,27 @@
 # @evidence-browser/api
 
+## 0.3.0
+
+### Patch Changes
+
+- 7bbb7bc: Limit anonymous MCP storage information to the backend type in `get_storage_info` and the upload guide. Callers with read access retain the configured storage details.
+- c682a71: Clarify which MCP tools allow anonymous access and which API key scopes allow bundle reads and uploads in the integration guide.
+- 3174477: Update production dependencies to address security advisories in HTTP handling, MCP requests, schema validation, and serialization.
+- f965f19: Serve the plain-text MCP guide at `GET /llm.txt` with the same access checks in production and local development.
+- 13cf512: Replace bundles in one upload while keeping existing share links. The CLI explains how to check an unconfirmed replacement and accepts pasted login keys with trailing newlines.
+- fc7201c: Run the built API in production mode with `npm run start`. Startup rejects a missing, blank, or default `AUTH_SECRET`, and session cookies carry the `Secure` flag.
+
+  Docker already runs in production mode. If your Docker deployment uses an empty or whitespace-only `AUTH_SECRET`, set a non-blank secret before upgrading or the container will fail to start.
+
+- cd73e0b: Require a one-time token for first-admin setup and at least 12 characters for new local passwords. Use the token from API startup logs or provide `SETUP_TOKEN`. Repeated failed logins now return HTTP 429 with a retry delay.
+
+  Back up SQLite before upgrading. Schema version 4 records used token fingerprints and requires restoring the backup to roll back.
+
+- 22ada83: Prevent concurrent reads of a new or expired bundle from returning incomplete files. Failed extractions now clean up partial files before retrying.
+- 9ca2a2c: Report the data directory and server UID when startup fails due to directory permissions. Docker Quick Start and Compose now use named volumes. Existing Compose installations should keep their `./data` bind mount using the README override.
+- Updated dependencies [3174477]
+  - @evidence-browser/shared@0.3.0
+
 ## 0.2.1
 
 ### Patch Changes

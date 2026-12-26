@@ -1,5 +1,19 @@
 # evidence-browser-cli
 
+## 0.3.0
+
+### Minor Changes
+
+- 34fc051: Add `eb upload --replace` and `eb login <url> --api-key-stdin`. Explain invalid bundle IDs, corrupt ZIPs and connection failures. Login without a terminal now requires explicit piped input, and cancelled or unconfirmed bundle deletes exit non-zero.
+
+  `eb upload --replace` replaces the bundle in a single upload and preserves existing share links.
+
+### Patch Changes
+
+- 3174477: Update production dependencies to address security advisories in HTTP handling, MCP requests, schema validation, and serialization.
+- 13cf512: Replace bundles in one upload while keeping existing share links. The CLI explains how to check an unconfirmed replacement and accepts pasted login keys with trailing newlines.
+- 1c04da7: Fix `eb whoami` to honor URL and API key flags and environment variables before saved settings, show each value's source, and exit with code 1 when credentials are missing or rejected.
+
 ## 0.2.0
 
 ### Minor Changes

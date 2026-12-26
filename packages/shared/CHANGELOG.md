@@ -1,5 +1,11 @@
 # @evidence-browser/shared
 
+## 0.3.0
+
+### Patch Changes
+
+- 3174477: Update production dependencies to address security advisories in HTTP handling, MCP requests, schema validation, and serialization.
+
 ## 0.2.1
 
 ## 0.2.0
