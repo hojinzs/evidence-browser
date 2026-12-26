@@ -21,7 +21,7 @@ Stop dumping CI and agent test results into public HTML reports. Evidence Browse
 - **Pluggable storage** — Local filesystem or S3/R2-compatible object storage
 - **Authentication** — Built-in username/password auth, API keys, and optional OIDC SSO
 - **AI Agent integration** — `/llm.txt` endpoint and MCP server for programmatic access
-- **Hierarchical bundle IDs** — `org/repo/pr-42/run-1` maps to nested storage paths
+- **Custom bundle IDs** — identify a CI run with a name like `org-repo-pr-42-run-1`
 - **First-run setup** — `/setup` guides the initial admin, storage check, and workspace creation
 - **`eb` CLI** — Log in with an API key, create/validate bundles, upload evidence, and manage workspaces
 
@@ -266,11 +266,15 @@ Additional fields are allowed and passed through.
 
 ### Bundle ID
 
-Derived from the zip filename (without `.zip`). Supports hierarchical paths:
+By default, the server uses the filename without `.zip`. Use `--bundle-id` to
+override it. Both forms follow the same rules.
 
-```
-org/repo/pr-42/run-1  →  stored as  org/repo/pr-42/run-1.zip
-```
+Use 1–128 characters. Start with a lowercase ASCII letter (`a`–`z`) or digit (`0`–`9`).
+After that, use only those letters and digits or `.`, `_` and `-`. The server rejects
+consecutive dots (`..`), slashes (`/`), backslashes (`\`), NUL bytes and percent-encoded characters.
+
+For example, `org-repo-pr-42-run-1` in workspace `ci-results` opens at
+`/w/ci-results/b/org-repo-pr-42-run-1`.
 
 ## Storage
 
@@ -304,7 +308,9 @@ Upload bundles with key `{bundleId}.zip`.
 GET /llm.txt
 ```
 
-Returns a plain-text guide describing the bundle format, storage configuration, upload instructions, size limits, and available API endpoints. Designed for LLM consumption (similar to `robots.txt`).
+Returns the same plain-text guide as the MCP resource `evidence://llm.txt`. It describes the bundle format, storage configuration, upload instructions, size limits, and available API endpoints.
+
+The guide is public by default. Anonymous callers see the storage type. Only callers with MCP read access see the local path or S3 configuration. When `MCP_API_KEY` is set, send `Authorization: Bearer <token>` with the instance key or a valid scoped `eb_` API key. `AUTH_BYPASS=true` disables this check.
 
 ### MCP Server
 
@@ -344,7 +350,7 @@ npx @modelcontextprotocol/inspector http://localhost:3000/api/mcp
 ## API Reference
 
 All endpoints require authentication unless `AUTH_BYPASS=true` is explicitly enabled. `AUTH_BYPASS=true` is intended only for trusted local or intranet deployments: it skips `/setup`, treats every request as admin, and logs a startup warning. Do not expose a bypass-enabled instance to an untrusted network.
-Bundle routes are scoped to a workspace. Use the workspace slug for `{ws}`; `{bundleId}` is a single URL path segment, so encode reserved characters, including slashes as `%2F`, when constructing URLs.
+Use the workspace slug for `{ws}` and a valid [bundle ID](#bundle-id) for `{bundleId}`. Each occupies one URL path segment.
 
 | Method | Path | Description |
 |--------|------|-------------|
