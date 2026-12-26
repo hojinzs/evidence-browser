@@ -308,7 +308,9 @@ Upload bundles with key `{bundleId}.zip`.
 GET /llm.txt
 ```
 
-Returns a plain-text guide describing the bundle format, storage configuration, upload instructions, size limits, and available API endpoints. Designed for LLM consumption (similar to `robots.txt`).
+Returns the same plain-text guide as the MCP resource `evidence://llm.txt`. It describes the bundle format, storage configuration, upload instructions, size limits, and available API endpoints.
+
+The guide is public by default. Anonymous callers see the storage type. Only callers with MCP read access see the local path or S3 configuration. When `MCP_API_KEY` is set, send `Authorization: Bearer <token>` with the instance key or a valid scoped `eb_` API key. `AUTH_BYPASS=true` disables this check.
 
 ### MCP Server
 
@@ -382,8 +384,15 @@ For a local Node production build without Docker:
 
 ```bash
 npm run build
+export AUTH_SECRET="$(openssl rand -base64 32)"
 npm run start
 ```
+
+`npm run start` runs the API in production mode and refuses to start with a
+missing, blank, or default `AUTH_SECRET`. Generate the secret once and store it
+securely for reuse across restarts. Changing it invalidates existing sessions.
+Session cookies carry the `Secure` flag, so use HTTPS for remote access.
+For local development, use `npm run dev`.
 
 `npm run build` compiles:
 
