@@ -384,8 +384,15 @@ For a local Node production build without Docker:
 
 ```bash
 npm run build
+export AUTH_SECRET="$(openssl rand -base64 32)"
 npm run start
 ```
+
+`npm run start` runs the API in production mode and refuses to start with a
+missing, blank, or default `AUTH_SECRET`. Generate the secret once and store it
+securely for reuse across restarts. Changing it invalidates existing sessions.
+Session cookies carry the `Secure` flag, so use HTTPS for remote access.
+For local development, use `npm run dev`.
 
 `npm run build` compiles:
 
