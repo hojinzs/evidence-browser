@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,6 +14,7 @@ import {
   getOidcStartHref,
   SetupPage,
   WorkspacePageContent,
+  WorkspacesPage,
 } from "./router";
 
 let mockAuthUser = { id: "user-1", username: "Ada", role: "admin" as "admin" | "user" };
@@ -100,6 +101,84 @@ describe("login helpers", () => {
       "/api/auth/oidc/start?callbackUrl=%2Fw%2Finfra%3Ftab%3Dfiles"
     );
     expect(getOidcStartHref()).toBe("/api/auth/oidc/start?callbackUrl=%2F");
+  });
+});
+
+const workspace = {
+  id: "workspace-1",
+  slug: "infra",
+  name: "Infrastructure",
+  description: "Ops",
+  created_by: "user-1",
+  created_at: "2026-06-24T00:00:00.000Z",
+  updated_at: "2026-06-24T00:00:00.000Z",
+  bundle_count: 0,
+};
+
+describe("workspace and bundle lists", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    setMockAuthUser({ id: "user-1", username: "Ada", role: "admin" });
+  });
+
+  it("shows one home header title and filters by name or slug locally", async () => {
+    const user = userEvent.setup();
+    const list = vi.spyOn(api, "getWorkspaces").mockResolvedValue({
+      workspaces: [workspace, { ...workspace, id: "workspace-2", slug: "design", name: "Studio" }],
+    });
+    renderWithQueryClient(<WorkspacesPage />);
+
+    const header = within(screen.getByRole("banner"));
+    expect(header.getAllByText("Workspaces")).toHaveLength(1);
+    expect(header.queryByText("Bundles")).not.toBeInTheDocument();
+    expect(header.getByRole("link", { name: "Admin" })).toHaveAttribute("href", "/admin");
+    expect(await screen.findByText("Studio")).toBeVisible();
+    const search = screen.getByRole("searchbox", { name: /search workspaces/i });
+    await user.type(search, " STRUCT ");
+    expect(screen.getByText("Infrastructure")).toBeVisible();
+    expect(screen.queryByText("Studio")).not.toBeInTheDocument();
+    await user.clear(search);
+    await user.type(search, "sign");
+    expect(screen.getByText("Studio")).toBeVisible();
+    expect(screen.queryByText("Infrastructure")).not.toBeInTheDocument();
+    await user.type(search, "x");
+    expect(screen.getByText("No matching workspaces")).toBeVisible();
+    await user.clear(search);
+    expect(screen.getByText("Infrastructure")).toBeVisible();
+    expect(list).toHaveBeenCalledTimes(1);
+  });
+
+  it("matches titles and bundle IDs, including untitled bundles, without offering demo data on misses", async () => {
+    const user = userEvent.setup();
+    const bundle = {
+      id: "1", workspace_id: workspace.id, bundle_id: "run-42", title: "Network audit",
+      storage_key: "audit", size_bytes: 100, uploaded_by: "user-1",
+      created_at: workspace.created_at, uploader_username: "Ada",
+    };
+    vi.spyOn(api, "getWorkspaces").mockResolvedValue({ workspaces: [workspace] });
+    const list = vi.spyOn(api, "getBundles").mockResolvedValue({
+      bundles: [bundle, { ...bundle, id: "2", bundle_id: "run-73", title: null }],
+    });
+    renderWithQueryClient(<WorkspacePageContent ws="infra" />);
+
+    expect(await screen.findByText("Network audit")).toBeVisible();
+    const search = screen.getByRole("searchbox", { name: /search bundles/i });
+    for (const query of [" AUDIT ", "N-42"]) {
+      await user.type(search, query);
+      expect(screen.getByText("Network audit")).toBeVisible();
+      expect(screen.queryByText("run-73")).not.toBeInTheDocument();
+      await user.clear(search);
+    }
+    await user.type(search, "73");
+    expect(screen.getByText("run-73")).toBeVisible();
+    expect(screen.queryByText("Network audit")).not.toBeInTheDocument();
+    await user.type(search, "x");
+    expect(screen.getByText("No matching bundles")).toBeVisible();
+    expect(screen.queryByText("run-73")).not.toBeInTheDocument();
+    expect(screen.queryByText("Load demo bundle")).not.toBeInTheDocument();
+    await user.clear(search);
+    expect(screen.getByText("Network audit")).toBeVisible();
+    expect(list).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -240,16 +319,7 @@ describe("bundle query states", () => {
   it("surfaces bundle query failures instead of the empty bundle state", async () => {
     setMockAuthUser({ id: "user-2", username: "Grace", role: "user" });
     vi.spyOn(api, "getWorkspaces").mockResolvedValueOnce({
-      workspaces: [{
-        id: "workspace-1",
-        slug: "infra",
-        name: "Infrastructure",
-        description: "Ops",
-        created_by: "user-1",
-        created_at: "2026-06-24T00:00:00.000Z",
-        updated_at: "2026-06-24T00:00:00.000Z",
-        bundle_count: 0,
-      }],
+      workspaces: [workspace],
     });
     vi.spyOn(api, "getBundles").mockRejectedValueOnce(new ApiError(500, "Bundle index unavailable"));
 

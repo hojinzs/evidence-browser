@@ -4,7 +4,7 @@ services:
     ports:
       - "3000:3000"
     volumes:
-      - ./data:/data
+      - evidence-data:/data
     environment:
       - DATA_DIR=/data
       - STORAGE_TYPE=local
@@ -13,3 +13,6 @@ services:
       - SETUP_TOKEN
       # Trusted local/intranet only: skips login/setup and runs all requests as admin.
       # - AUTH_BYPASS=true
+
+volumes:
+  evidence-data:
