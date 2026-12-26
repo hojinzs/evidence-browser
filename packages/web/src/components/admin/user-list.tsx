@@ -75,7 +75,7 @@ export function UserList({ users }: UserListProps) {
   return (
     <div className="space-y-3">
       <Card className="overflow-hidden p-0">
-        <div className="grid grid-cols-[minmax(0,2fr)_140px_140px_180px_180px_180px] border-b border-border bg-white/3 px-4 py-3 text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
+        <div className="grid grid-cols-[minmax(0,2fr)_140px_140px_180px_180px_180px] border-b border-border bg-white/3 px-4 py-3 text-xs lg:text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
           <span>Username</span>
           <span>Role</span>
           <span>Status</span>

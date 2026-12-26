@@ -114,7 +114,7 @@ export function UserApiKeyManager({ initialKeys }: UserApiKeyManagerProps) {
       )}
 
       <Card className="overflow-hidden p-0">
-        <div className="grid grid-cols-[minmax(0,2fr)_150px_80px_130px_130px_140px_56px] border-b border-border bg-white/3 px-4 py-3 text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
+        <div className="grid grid-cols-[minmax(0,2fr)_150px_80px_130px_130px_140px_56px] border-b border-border bg-white/3 px-4 py-3 text-xs lg:text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
           <span>Name</span>
           <span>Prefix</span>
           <span>Scope</span>
