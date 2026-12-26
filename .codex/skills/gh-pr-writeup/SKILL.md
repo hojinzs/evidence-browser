@@ -16,6 +16,8 @@ The worker has no GitHub credentials: `gh pr create` / `gh pr edit` do not work.
 
 ## Flow
 
+For internal-only work that needs no changeset, use `--label skip-changeset` with authenticated `gh pr create`. GraphQL workers apply `skip-changeset` via `addLabelsToLabelable` immediately after `createPullRequest`. Verify the exemption again before handoff.
+
 1. Confirm the issue number, repository, base branch (from the workpad), and the assigned branch (`git branch --show-current`).
 2. Confirm `/push` succeeded for the current HEAD. For Refresh, verify the PR’s `headRefOid` matches it. For Initial Draft, check the remote ref and comparison:
 

@@ -76,6 +76,8 @@ Apply issue linkage strictly:
 
 ### 2. Create or update the draft PR
 
+For internal-only work that needs no changeset, use `--label skip-changeset` with authenticated `gh pr create`. GraphQL workers apply `skip-changeset` via `addLabelsToLabelable` immediately after `createPullRequest`. Verify the exemption again before handoff.
+
 When no PR exists:
 
 1. Confirm the branch has been pushed.
