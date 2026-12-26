@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { FileArchive, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 interface BundleCardProps {
   title: string;
@@ -47,15 +48,20 @@ export function BundleCard({
 
   return (
     <div className="flex items-center gap-3 border-b border-border px-5 py-3.5 last:border-b-0">
-      <Link to={href} className="surface-card-hover flex min-w-0 flex-1 items-center gap-4 rounded-lg">
-        <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white/6">
+      <Link to={href} className="surface-card-hover grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 rounded-lg md:flex md:gap-4">
+        <div className="hidden size-9 shrink-0 items-center justify-center rounded-lg bg-white/6 md:flex">
           <FileArchive className="size-4 text-muted-foreground" />
         </div>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-[14px] font-medium">{title}</p>
+        <div className="min-w-0 flex-1 max-md:contents">
+          <p className={cn("col-span-2 wrap-anywhere text-[14px] font-medium md:truncate", title !== bundleId && "max-md:line-clamp-2")}>
+            {title}
+          </p>
+          {title !== bundleId && (
+            <p className="col-span-2 wrap-anywhere font-mono text-xs text-muted-foreground md:hidden">{bundleId}</p>
+          )}
           <p className="truncate text-[13px] text-muted-foreground">Uploaded by {uploadedBy}</p>
         </div>
-        <div className="hidden text-right text-xs text-muted-foreground md:block">
+        <div className="col-span-2 flex flex-wrap gap-x-3 text-xs text-muted-foreground max-md:order-last md:block md:text-right">
           {sizeBytes != null && <p>{formatSize(sizeBytes)}</p>}
           <p>{formatDate(createdAt)}</p>
         </div>
