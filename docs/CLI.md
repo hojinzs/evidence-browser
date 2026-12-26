@@ -131,7 +131,7 @@ eb logout
 서버에 연결해 key가 유효한지도 확인합니다.
 
 ```bash
-eb whoami
+eb whoami [--url <url>] [--api-key <key>]
 ```
 
 ---
@@ -327,12 +327,17 @@ eb api-key delete key_123
 
 ## Bundle ID와 URL
 
-`eb upload`에서 `--bundle-id`를 생략하면 서버는 업로드 파일명에서 `.zip`을
-제외한 값을 bundle ID로 사용합니다. 계층형 ID를 쓰는 경우 viewer URL에서는
-슬래시를 URL encoding해야 합니다.
+If you omit `--bundle-id`, the server uses the filename without `.zip`.
+The same rules apply to both explicit and filename-derived IDs.
+
+Use 1–128 characters. Start with a lowercase ASCII letter (`a`–`z`) or digit (`0`–`9`).
+After that, use only those letters and digits or `.`, `_` and `-`. The server rejects
+consecutive dots (`..`), slashes (`/`), backslashes (`\`), NUL bytes and percent-encoded characters.
+
+Use hyphens to separate the organization, repository, pull request and run number.
 
 ```bash
-eb upload report.zip --workspace ci-results --bundle-id "org/repo/pr-42/run-1"
+eb upload report.zip --workspace ci-results --bundle-id "org-repo-pr-42-run-1"
 ```
 
 ---

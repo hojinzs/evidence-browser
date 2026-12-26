@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
-import { test, vi } from "vitest";
+import { beforeEach, describe, test, vi } from "vitest";
 
 vi.mock("node:module", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:module")>();
@@ -1696,125 +1696,90 @@ test("eb logout removes the config file and prints confirmation", async () => {
 
 // ── eb whoami command ─────────────────────────────────────────────────────────
 
-test("eb whoami prints 'Not logged in' when config is absent", async () => {
-  const previousXdg = process.env.XDG_CONFIG_HOME;
-  const previousLog = console.log;
-  const lines: string[] = [];
-  process.env.XDG_CONFIG_HOME = "/tmp/eb-test-nowhoami-" + Date.now();
-  console.log = (value) => lines.push(value);
-  try {
-    await createCli().parseAsync(["node", "eb", "whoami"]);
-    assert.deepEqual(lines, ["Not logged in. Run: eb login <url>"]);
-  } finally {
-    restoreEnv("XDG_CONFIG_HOME", previousXdg);
-    console.log = previousLog;
-  }
-});
+describe("eb whoami", () => {
+  const run = (...args: string[]) => createCli().parseAsync(["node", "eb", "whoami", ...args]);
+  const saved = { url: "https://saved.example.com", apiKey: "eb_saved_example" };
+  const output = () => vi.mocked(console.log).mock.calls.flat().join("\n");
 
-test("eb whoami prints authenticated status on valid key", async () => {
-  const tmpDir = path.join(os.tmpdir(), "eb-test-whoami-ok-" + Date.now());
-  const previousXdg = process.env.XDG_CONFIG_HOME;
-  const previousFetch = global.fetch;
-  const previousLog = console.log;
-  const lines: string[] = [];
-  process.env.XDG_CONFIG_HOME = tmpDir;
-  console.log = (value) => lines.push(value);
-  global.fetch = async () =>
-    new Response(JSON.stringify({ keys: [{ id: "key_1" }, { id: "key_2" }] }), {
-      status: 200,
-      headers: { "Content-Type": "application/json" },
+  beforeEach(() => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "eb-whoami-"));
+    vi.stubEnv("XDG_CONFIG_HOME", dir);
+    vi.stubEnv("EB_URL", undefined);
+    vi.stubEnv("EB_API_KEY", undefined);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ keys: [{}, {}] })));
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(process, "exit").mockImplementation((code) => {
+      throw new Error(`process.exit:${code}`);
     });
-  try {
-    writeConfig({ url: "https://example.com", apiKey: "eb_abcde12345678" });
-    await createCli().parseAsync(["node", "eb", "whoami"]);
-    assert.ok(lines.some((l) => l.includes("✓ authenticated")));
-    assert.ok(lines.some((l) => l.includes("2 keys")));
-  } finally {
-    restoreEnv("XDG_CONFIG_HOME", previousXdg);
-    global.fetch = previousFetch;
-    console.log = previousLog;
-    fs.rmSync(tmpDir, { recursive: true, force: true });
-  }
-});
+    return () => {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      fs.rmSync(dir, { recursive: true, force: true });
+    };
+  });
 
-test("eb whoami exits with code 1 on invalid key", async () => {
-  const tmpDir = path.join(os.tmpdir(), "eb-test-whoami-bad-" + Date.now());
-  const previousXdg = process.env.XDG_CONFIG_HOME;
-  const previousFetch = global.fetch;
-  const previousLog = console.log;
-  const previousError = console.error;
-  const previousExit = process.exit;
-  const lines: string[] = [];
-  const errors: string[] = [];
-  let exitCode;
-  process.env.XDG_CONFIG_HOME = tmpDir;
-  console.log = (value) => lines.push(value);
-  console.error = (value) => errors.push(String(value));
-  global.fetch = async () =>
-    new Response(JSON.stringify({ error: "Unauthorized" }), {
-      status: 401,
-      headers: { "Content-Type": "application/json" },
-    });
-  process.exit = (code) => {
-    exitCode = code;
-    throw new Error(`process.exit:${code}`);
-  };
-  try {
-    writeConfig({ url: "https://example.com", apiKey: "eb_bad" });
-    await assert.rejects(
-      createCli().parseAsync(["node", "eb", "whoami"]),
-      /process\.exit:1/
-    );
-    assert.equal(exitCode, 1);
-    assert.ok(lines.some((l) => l.includes("Server:")));
-    assert.deepEqual(errors, ["Invalid API key"]);
-  } finally {
-    restoreEnv("XDG_CONFIG_HOME", previousXdg);
-    global.fetch = previousFetch;
-    console.log = previousLog;
-    console.error = previousError;
-    process.exit = previousExit;
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+  function assertRequest(url: string, apiKey: string) {
+    const calls = vi.mocked(fetch).mock.calls;
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0][0], `${url}/api/api-keys`);
+    assert.equal(requestHeader(calls[0][1], "Authorization"), `Bearer ${apiKey}`);
   }
-});
 
-test("eb whoami exits with code 1 when the server is unreachable", async () => {
-  const tmpDir = path.join(os.tmpdir(), "eb-test-whoami-network-" + Date.now());
-  const previousXdg = process.env.XDG_CONFIG_HOME;
-  const previousFetch = global.fetch;
-  const previousLog = console.log;
-  const previousError = console.error;
-  const previousExit = process.exit;
-  const lines: string[] = [];
-  const errors: string[] = [];
-  let exitCode;
-  process.env.XDG_CONFIG_HOME = tmpDir;
-  console.log = (value) => lines.push(value);
-  console.error = (value) => errors.push(String(value));
-  global.fetch = async () => {
-    throw new Error("ECONNREFUSED");
-  };
-  process.exit = (code) => {
-    exitCode = code;
-    throw new Error(`process.exit:${code}`);
-  };
-  try {
-    writeConfig({ url: "https://example.com", apiKey: "eb_bad" });
-    await assert.rejects(
-      createCli().parseAsync(["node", "eb", "whoami"]),
-      /process\.exit:1/
-    );
-    assert.equal(exitCode, 1);
-    assert.ok(lines.some((l) => l.includes("Server:")));
-    assert.deepEqual(errors, ["Cannot reach https://example.com: connection refused"]);
-  } finally {
-    restoreEnv("XDG_CONFIG_HOME", previousXdg);
-    global.fetch = previousFetch;
-    console.log = previousLog;
-    console.error = previousError;
-    process.exit = previousExit;
-    fs.rmSync(tmpDir, { recursive: true, force: true });
-  }
+  test("exits with code 1 before making a request when credentials are missing", async () => {
+    await assert.rejects(run(), /process\.exit:1/);
+    assert.match(vi.mocked(console.error).mock.calls[0][0], /Missing Evidence Browser URL.*eb login/);
+    await assert.rejects(run("--url", saved.url), /process\.exit:1/);
+    assert.match(vi.mocked(console.error).mock.calls[1][0], /Missing API key/);
+    assert.equal(vi.mocked(fetch).mock.calls.length, 0);
+  });
+
+  test("authenticates with saved credentials by default", async () => {
+    writeConfig(saved);
+    await run();
+    assertRequest(saved.url, saved.apiKey);
+    assert.match(output(), /✓ authenticated .*2 keys/);
+  });
+
+  test("rejects an invalid environment key even with saved credentials", async () => {
+    writeConfig(saved);
+    vi.stubEnv("EB_API_KEY", "bad");
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ error: "Unauthorized" }, { status: 401 }));
+    await assert.rejects(run(), /process\.exit:1/);
+    assertRequest(saved.url, "bad");
+    assert.match(output(), /EB_API_KEY/);
+    assert.doesNotMatch(output(), /bad|✓ authenticated/);
+    assert.deepEqual(vi.mocked(console.error).mock.calls, [["Invalid API key"]]);
+  });
+
+  test("uses an environment URL with a flag key over saved credentials", async () => {
+    writeConfig(saved);
+    vi.stubEnv("EB_URL", "https://env.example.com");
+    vi.stubEnv("EB_API_KEY", "bad");
+    await run("--api-key", "eb_flag_example");
+    assertRequest("https://env.example.com", "eb_flag_example");
+    assert.match(output(), /EB_URL/);
+    assert.match(output(), /--api-key/);
+    assert.doesNotMatch(output(), /eb_flag_example/);
+  });
+
+  test("prefers a URL flag over the environment without a saved login", async () => {
+    vi.stubEnv("EB_URL", "https://env.example.com");
+    vi.stubEnv("EB_API_KEY", "eb_env_example");
+    await run("--url", "https://flag.example.com");
+    assertRequest("https://flag.example.com", "eb_env_example");
+    assert.match(output(), /--url/);
+    assert.match(output(), /EB_API_KEY/);
+  });
+
+  test("exits with code 1 when the server is unreachable", async () => {
+    writeConfig(saved);
+    vi.mocked(fetch).mockRejectedValueOnce(new Error("ECONNREFUSED"));
+    await assert.rejects(run(), /process\.exit:1/);
+    assert.match(output(), /Server:/);
+    assert.deepEqual(vi.mocked(console.error).mock.calls, [["Cannot reach https://saved.example.com: connection refused"]]);
+  });
 });
 
 test("readConfig ignores non-string fields in malformed config", () => {
