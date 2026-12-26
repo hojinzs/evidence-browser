@@ -387,6 +387,58 @@ AUTH_SECRET="$(openssl rand -base64 32)" docker compose up
 Compose builds the local image and maps port 3000. Keep the same random
 `AUTH_SECRET` across restarts to preserve signed sessions.
 
+#### Avoiding 503s during replacement
+
+Compose publishes a single backend on port 3000. When it is replaced, the old
+server stops accepting connections on SIGTERM. Its successor opens the port
+after cache cleanup, database migrations and setup initialization. A proxy
+with no available backend can return 503 during this gap. A proxy that waits
+for Docker health can also keep traffic out until the next successful probe.
+
+In a local replacement, the listener gap was about 0.6 s. Waiting for
+Docker health extended it to about 5.6 s with the default startup interval.
+The image now checks every second during the 10 s startup period
+([Docker Engine 25+](https://docs.docker.com/reference/dockerfile/#healthcheck)).
+Docker reported healthy after 1.53 s in the repeat test. The normal interval
+remains 30 s. If brief failures are acceptable, a single backend may suffice.
+
+**Keep one owner of `/data` during replacement.** Overlapping versions are
+not verified as safe. SQLite WAL supports multiple processes on one host,
+but the migration version is read before the transaction and the running
+server may still expect the old schema. Database updates and ZIP writes
+are separate operations. [Coolify rolling updates](https://coolify.io/docs/applications/deployments/rolling-updates)
+overlap containers. They do not document a queue for a stop-first rollout.
+
+If requests must wait through the gap, keep the proxy running separately.
+For example, this [Caddy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy)
+snippet retries connections to the Compose service on a shared Docker network:
+
+```caddyfile
+reverse_proxy app:3000 {
+    lb_try_duration 8s
+    lb_try_interval 100ms
+}
+```
+
+With Caddy 2.11.9 connecting directly to `app:3000`, all 38 health probes
+sent 100 ms apart returned 200 during the repeat test (626 ms maximum
+latency). This covers connection failures. An intermediate proxy returning
+HTTP 503, a longer outage or a client timeout can still cause failures.
+
+Build or pull first. Pause new uploads and drain active requests before
+SIGTERM because the server allows 10 s for shutdown. Stop the old container,
+then start its replacement with the same volume and secret. If uploads
+must continue arriving, use an ingress that can hold new requests before
+forwarding until the replacement is reachable and `GET /api/health` returns
+200. Size the queue for peak arrivals and stay within client deadlines.
+Never replay an upload that may already have reached the old server.
+
+To verify in staging, send `GET /api/health` through ingress every second or
+faster, even while earlier requests are pending. Record status, connection
+errors and latency from before shutdown through recovery. Compare failures
+with the old server's `server_shutdown`, the new `server_start`, Docker
+health history and proxy backend changes. All probes should return 200.
+
 #### Docker storage
 
 Compose stores the SQLite database and bundles in the project’s `evidence-data`

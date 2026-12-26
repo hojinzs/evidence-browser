@@ -67,6 +67,6 @@ ENV PORT=3000
 ENV HOSTNAME="0.0.0.0"
 ENV DATA_DIR=/data
 ENV STORAGE_LOCAL_PATH=/data/bundles
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --start-interval=1s \
   CMD wget --no-verbose --tries=1 --spider http://127.0.0.1:3000/api/health || exit 1
 CMD ["node", "dist/api/src/server.js"]
