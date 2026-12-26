@@ -3,7 +3,7 @@ import { getEnv } from "@/config/env";
 import { createApp } from "@/app";
 import { AUTH_BYPASS_WARNING } from "@/lib/auth/bypass";
 import { initializeSetupToken } from "@/lib/auth/setup";
-import { closeDb } from "@/lib/db";
+import { closeDb, getDb } from "@/lib/db";
 import { clearBundleCache } from "@/lib/bundle/extractor";
 
 const app = createApp();
@@ -14,6 +14,8 @@ if (env.AUTH_BYPASS) {
 
 async function main() {
   await clearBundleCache();
+  // Check database access before listening, even when auth bypass skips setup.
+  getDb();
   initializeSetupToken();
 
   const server = serve(

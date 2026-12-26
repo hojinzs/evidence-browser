@@ -1,6 +1,43 @@
 import Database from "better-sqlite3";
-import { describe, expect, it } from "vitest";
-import { createTestDb, runMigrations } from "./index";
+import fs from "node:fs";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { resetEnv } from "@/config/env";
+import { createTestDb, getDb, runMigrations } from "./index";
+
+describe("database directory permissions", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    resetEnv();
+  });
+
+  it.each([
+    ["mkdirSync", "EACCES"],
+    ["accessSync", "EACCES"],
+    ["accessSync", "EROFS"],
+  ] as const)("identifies the path and server user on %s %s", (operation, code) => {
+    vi.stubEnv("DATA_DIR", "/data");
+    vi.spyOn(fs, "mkdirSync").mockReturnValue(undefined);
+    const cause = Object.assign(new Error(code), { code });
+    vi.spyOn(fs, operation).mockImplementation(() => {
+      throw cause;
+    });
+
+    const user = process.geteuid ? `UID ${process.geteuid()}` : "the server user";
+    expect(getDb).toThrow(expect.objectContaining({
+      message: expect.stringContaining(`"/data" is not writable (${code}). Grant ${user}`),
+      cause,
+    }));
+  });
+
+  it("preserves unrelated filesystem errors", () => {
+    const error = Object.assign(new Error("File exists"), { code: "EEXIST" });
+    vi.spyOn(fs, "mkdirSync").mockImplementation(() => {
+      throw error;
+    });
+    expect(getDb).toThrow(error);
+  });
+});
 
 const CURRENT_V1_SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
