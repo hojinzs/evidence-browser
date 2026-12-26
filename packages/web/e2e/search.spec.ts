@@ -6,7 +6,7 @@ for (const width of [390, 1280]) {
     const slug = "very-long-workspace-slug-for-the-payments-team-production";
     const workspaces = [
       { id: slug, slug, name: "결제 NFD".normalize("NFD"), bundle_count: 2 },
-      { id: "billing", slug: "billing", name: "결제 NFC", bundle_count: 0 },
+      { id: "billing", slug: "billing", name: "결제 NFC", description: "QA workspace", bundle_count: 0 },
     ];
     const created_at = new Date().toISOString().slice(0, -1);
     const bundles = ["run-1", "run-2"].map((bundle_id, index) => ({
@@ -23,6 +23,7 @@ for (const width of [390, 1280]) {
         await expect(page.getByText(workspace.slug, { exact: true })).toBeInViewport({ ratio: 1 });
       }
     }
+    await expect(page.getByRole("link", { name: /결제 NFC QA workspace billing/ })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
 
     await page.getByText(slug, { exact: true }).click();

@@ -19,8 +19,8 @@ export function WorkspaceCard({ slug, name, description, bundleCount, updatedLab
       </div>
       <div className="min-w-0 flex-1">
         <p className="truncate text-[14px] font-semibold">{name}</p>
-        <p className="wrap-anywhere font-mono text-xs text-muted-foreground">{slug}</p>
         {description && <p className="truncate text-[13px] text-muted-foreground">{description}</p>}
+        <p className="wrap-anywhere font-mono text-xs text-muted-foreground">{slug}</p>
       </div>
       <Badge variant="neutral">{bundleCount} bundles</Badge>
       {updatedLabel && <span className="hidden w-20 text-right text-xs text-[oklch(0.55_0_0)] md:block">{updatedLabel}</span>}
