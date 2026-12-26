@@ -18,7 +18,7 @@ npm install -g evidence-browser-cli
 ## Quick reference
 
 ```
-eb upload <file.zip>  --workspace <slug>  [--bundle-id <id>]  [--url <url>]  [--api-key <key>]
+eb upload <file.zip>  --workspace <slug>  [--bundle-id <id>]  [--replace]  [--url <url>]  [--api-key <key>]
 eb bundle  list     <workspace>
 eb bundle  info     <workspace> <bundleId>
 eb bundle  tree     <workspace> <bundleId>
@@ -33,9 +33,10 @@ eb api-key create <name>  --scope <read|upload|admin>
 eb api-key delete <keyId>
 ```
 
-Interactive-only (human use, never call from agents):
+Local configuration (human use):
 ```
 eb login  [url]    # prompts for API key; writes ~/.config/evidence-browser/config.json
+eb login <url> --api-key-stdin  # read one piped key, validate and save locally
 eb logout          # removes config file
 eb whoami          # shows current auth status
 ```
@@ -48,9 +49,19 @@ eb whoami          # shows current auth status
 
 Same priority for the server URL: `--url` → `EB_URL` → config file `url` field.
 
-**Agents must use env vars or flags.** `eb login` is interactive (reads from TTY) and must not be called from non-interactive contexts.
+**Agents must use env vars or flags.** Avoid changing local login settings.
+For a persistent login, users can paste a key at the hidden prompt or run
+`printf '%s' "$EB_API_KEY" | eb login https://eb.example.com --api-key-stdin`.
+Both paths trim trailing newlines.
 
 ## Common agent workflow — upload a bundle
+
+Use `--replace` only when an update is intended. It creates a missing bundle or
+switches an existing ID to the validated ZIP in one request. Active share links
+will expose the new content. A failed replacement keeps the original available.
+If the response is lost, run `eb bundle info <workspace> <bundleId>` on the same
+server and inspect the content before retrying. Never delete the original to
+work around a duplicate error from an older server.
 
 ```bash
 # 1. Build a .evidence/{session}/ directory with at least manifest.json + index.md

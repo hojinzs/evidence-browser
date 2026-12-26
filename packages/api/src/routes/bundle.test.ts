@@ -9,8 +9,9 @@ import { resetEnv } from "@/config/env";
 import { createTestDb } from "@/lib/db/index";
 import { createTransportPair } from "@/lib/mcp/test-transport";
 
-const { mockPutBundle, mockValidateBundleZip, originalValidateBundleZip } = vi.hoisted(() => ({
+const { mockPutBundle, mockDeleteBundle, mockValidateBundleZip, originalValidateBundleZip } = vi.hoisted(() => ({
   mockPutBundle: vi.fn(),
+  mockDeleteBundle: vi.fn(),
   mockValidateBundleZip: vi.fn(),
   originalValidateBundleZip: {
     current: undefined as undefined | typeof import("@/lib/bundle/extractor").validateBundleZip,
@@ -55,6 +56,7 @@ vi.mock("@/lib/bundle/extractor", async (importOriginal) => {
 vi.mock("@/lib/storage", () => ({
   getStorageAdapter: () => ({
     putBundle: mockPutBundle,
+    deleteBundle: mockDeleteBundle,
   }),
 }));
 
@@ -557,13 +559,13 @@ describe("bundle upload route", () => {
     expect(payload.bundle).toMatchObject({
       bundle_id: "valid-upload",
       title: "Valid Upload Fixture",
-      storage_key: "default/valid-upload",
+      storage_key: expect.stringMatching(/^default\/valid-upload~[a-f0-9-]{36}$/),
       size_bytes: zip.byteLength,
       uploaded_by: admin.id,
     });
     expect(findBundle(workspace.id, "valid-upload")).toMatchObject({
       bundle_id: "valid-upload",
-      storage_key: "default/valid-upload",
+      storage_key: payload.bundle.storage_key,
       title: "Valid Upload Fixture",
       size_bytes: zip.byteLength,
     });
@@ -575,7 +577,96 @@ describe("bundle upload route", () => {
       maxManifestBytes: 100 * 1024 * 1024,
     });
     expect(mockPutBundle).toHaveBeenCalledTimes(1);
-    expect(mockPutBundle).toHaveBeenCalledWith("default/valid-upload", zip);
+    expect(mockPutBundle).toHaveBeenCalledWith(payload.bundle.storage_key, zip);
+  });
+
+  async function replacementFixture() {
+    const { admin, workspace, bundle } = await seedBundle({ bundleId: "report" });
+    authState.uploadUserId = admin.id;
+    const { token } = createBundleShareToken({ bundleInternalId: bundle.id, createdBy: admin.id });
+    mockedExtractBundle.mockResolvedValue({
+      cacheDir: tempDir,
+      createdAt: Date.now(),
+      lastAccessed: Date.now(),
+      manifest: { version: 1, title: "Fixture", index: "index.md" },
+      fileTree: [],
+    });
+    const app = createTestApp();
+    const upload = (title: string) => app.request("/api/w/infra/bundle?replace=true", {
+      method: "POST",
+      body: formDataForUpload(makeValidBundleZip(title), "report.zip"),
+    });
+    const checkShare = async (key: string) => {
+      const res = await app.request(`/api/s/${token}/meta`);
+      expect(res.status).toBe(200);
+      expect(mockedExtractBundle).toHaveBeenLastCalledWith(key);
+    };
+    return { workspace, bundle, upload, checkShare };
+  }
+
+  it("creates a missing bundle with replace enabled", async () => {
+    await seedUploadWorkspace();
+    const res = await createTestApp().request("/api/w/default/bundle?replace=true", {
+      method: "POST",
+      body: formDataForUpload(makeValidBundleZip(), "report.zip"),
+    });
+    expect(res.status).toBe(201);
+    expect(mockDeleteBundle).not.toHaveBeenCalled();
+  });
+
+  it("switches existing shares only after storage succeeds, even if cleanup fails", async () => {
+    const { workspace, bundle, upload, checkShare } = await replacementFixture();
+    mockPutBundle.mockImplementationOnce(async () => {
+      expect(findBundle(workspace.id, "report")).toEqual(bundle);
+      await checkShare(bundle.storage_key);
+    });
+    mockDeleteBundle.mockRejectedValueOnce(new Error("cleanup failed"));
+
+    const res = await upload("Updated");
+    expect(res.status).toBe(201);
+    const current = findBundle(workspace.id, "report")!;
+    expect(current).toMatchObject({ id: bundle.id, title: "Updated" });
+    expect(current.storage_key).not.toBe(bundle.storage_key);
+    expect(mockPutBundle).toHaveBeenCalledWith(current.storage_key, makeValidBundleZip("Updated"));
+    expect(mockedExtractBundle).toHaveBeenLastCalledWith(current.storage_key);
+    expect(mockDeleteBundle).toHaveBeenCalledWith(bundle.storage_key);
+    await checkShare(current.storage_key);
+  });
+
+  it.each(["validation", "storage", "extraction", "database"])("preserves the bundle and shares on %s failure", async (failure) => {
+    const { workspace, bundle, upload, checkShare } = await replacementFixture();
+    if (failure === "validation") mockedValidateBundleZip.mockRejectedValueOnce(new Error("bad ZIP"));
+    if (failure === "storage") mockPutBundle.mockRejectedValueOnce(new Error("failed write"));
+    if (failure === "extraction") mockedExtractBundle.mockRejectedValueOnce(new Error("unreadable object"));
+    if (failure === "database") {
+      testDb.exec(`CREATE TRIGGER fail_update BEFORE UPDATE ON bundles
+                   BEGIN SELECT RAISE(ABORT, 'failed update'); END`);
+    }
+
+    const res = await upload("Updated");
+    expect(res.status).toBe(failure === "validation" ? 400 : 500);
+    expect(findBundle(workspace.id, "report")).toEqual(bundle);
+    await checkShare(bundle.storage_key);
+    if (failure === "validation") {
+      expect(mockPutBundle).not.toHaveBeenCalled();
+      expect(mockDeleteBundle).not.toHaveBeenCalled();
+    } else {
+      expect(mockDeleteBundle).toHaveBeenCalledWith(mockPutBundle.mock.calls[0][0]);
+      expect(mockDeleteBundle).not.toHaveBeenCalledWith(bundle.storage_key);
+    }
+  });
+
+  it("rejects a stale replacement without deleting the winning object", async () => {
+    const { workspace, upload, checkShare } = await replacementFixture();
+    mockPutBundle.mockImplementationOnce(async () => {
+      expect((await upload("Winner")).status).toBe(201);
+    });
+    expect((await upload("Stale")).status).toBe(409);
+    const current = findBundle(workspace.id, "report")!;
+    expect(current.title).toBe("Winner");
+    expect(mockDeleteBundle).toHaveBeenCalledWith(mockPutBundle.mock.calls[0][0]);
+    expect(mockDeleteBundle).not.toHaveBeenCalledWith(current.storage_key);
+    await checkShare(current.storage_key);
   });
 
   it("rejects an empty bundleId before deriving from a valid filename", async () => {
@@ -693,14 +784,14 @@ describe("bundle upload route", () => {
     };
     expect(payload.bundle).toMatchObject({
       bundle_id: "signed-upload",
-      storage_key: "default/signed-upload",
+      storage_key: expect.stringMatching(/^default\/signed-upload~/),
       uploaded_by: issuer.id,
     });
     expect(findBundle(workspace.id, "signed-upload")).toMatchObject({
       bundle_id: "signed-upload",
       uploaded_by: issuer.id,
     });
-    expect(mockPutBundle).toHaveBeenCalledWith("default/signed-upload", zip);
+    expect(mockPutBundle).toHaveBeenCalledWith(payload.bundle.storage_key, zip);
   });
 
   it("returns 409 for duplicate signed uploads before rewriting storage", async () => {
@@ -717,7 +808,7 @@ describe("bundle upload route", () => {
       method: "POST",
       body: formDataForUpload(makeValidBundleZip("First Upload"), "first.zip", "duplicate-upload"),
     });
-    const duplicate = await app.request(`/api/upload/${token}`, {
+    const duplicate = await app.request(`/api/upload/${token}?replace=true`, {
       method: "POST",
       body: formDataForUpload(makeValidBundleZip("Second Upload"), "second.zip", "duplicate-upload"),
     });
@@ -731,7 +822,7 @@ describe("bundle upload route", () => {
     });
     expect(mockPutBundle).toHaveBeenCalledTimes(1);
     expect(mockPutBundle).toHaveBeenCalledWith(
-      "default/duplicate-upload",
+      expect.stringMatching(/^default\/duplicate-upload~/),
       makeValidBundleZip("First Upload")
     );
   });
@@ -845,7 +936,7 @@ describe("bundle upload route", () => {
     expect(pinned.status).toBe(201);
     expect(findBundle(workspace.id, "pinned-upload")).toMatchObject({
       bundle_id: "pinned-upload",
-      storage_key: "default/pinned-upload",
+      storage_key: expect.stringMatching(/^default\/pinned-upload~/),
       uploaded_by: issuer.id,
     });
   });
@@ -1030,9 +1121,9 @@ describe("demo bundle route", () => {
     const payload = (await res.json()) as { bundle: { bundle_id: string; title: string; storage_key: string } };
     expect(payload.bundle.bundle_id).toBe("sample");
     expect(payload.bundle.title).toBe("Evidence Browser Demo Bundle");
-    expect(payload.bundle.storage_key).toBe("default/sample");
+    expect(payload.bundle.storage_key).toMatch(/^default\/sample~/);
     expect(mockPutBundle).toHaveBeenCalledTimes(1);
-    expect(mockPutBundle).toHaveBeenCalledWith("default/sample", expect.any(Buffer));
+    expect(mockPutBundle).toHaveBeenCalledWith(payload.bundle.storage_key, expect.any(Buffer));
   });
 
   it("returns the existing sample bundle on repeat loads", async () => {

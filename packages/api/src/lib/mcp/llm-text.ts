@@ -202,7 +202,7 @@ A bundle is a .zip file:
 Bundles are organized into workspaces (logical groups).
 Each workspace has a slug used in URLs and storage keys.
 
-  Storage key: {workspace-slug}/{bundleId}.zip
+  New uploads use {workspace-slug}/{bundleId}~{uuid}.zip. Use the bundle ID for API requests.
 
 ---
 

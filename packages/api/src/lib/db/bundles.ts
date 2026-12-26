@@ -26,14 +26,16 @@ function db(): Database.Database {
   return getDb();
 }
 
-export function createBundle(data: {
+type BundleData = {
   bundleId: string;
   workspaceId: string;
   title: string | null;
   storageKey: string;
   sizeBytes: number | null;
   uploadedBy: string;
-}): BundleRow {
+};
+
+export function createBundle(data: BundleData): BundleRow {
   const stmt = db().prepare(
     `INSERT INTO bundles (bundle_id, workspace_id, title, storage_key, size_bytes, uploaded_by)
      VALUES (?, ?, ?, ?, ?, ?)
@@ -47,6 +49,24 @@ export function createBundle(data: {
     data.sizeBytes,
     data.uploadedBy
   ) as BundleRow;
+}
+
+// Keep the row referenced by share tokens. A concurrent replacement or
+// delete/re-create must not be overwritten by a slower upload.
+export function replaceBundle(previous: BundleRow, data: BundleData): BundleRow | undefined {
+  return db().prepare(
+    `UPDATE bundles
+     SET title = ?, storage_key = ?, size_bytes = ?, uploaded_by = ?, created_at = datetime('now')
+     WHERE id = ? AND storage_key = ?
+     RETURNING *`
+  ).get(
+    data.title,
+    data.storageKey,
+    data.sizeBytes,
+    data.uploadedBy,
+    previous.id,
+    previous.storage_key
+  ) as BundleRow | undefined;
 }
 
 export function findBundle(
