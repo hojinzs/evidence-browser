@@ -435,7 +435,9 @@ For local development, use `npm run dev`.
 
 - `packages/shared` (shared types/utilities)
 - `packages/api` (Hono API server)
-- `packages/web` (Vite SPA), then copies it to root `web/` for static serving by the API runtime
+- `packages/web` (Vite SPA)
+
+The API serves `packages/web/dist` by default. To serve the SPA from another directory, set `STATIC_ROOT` to its absolute path. With `npm run start`, relative paths resolve from `packages/api`.
 
 ## Tech Stack
 

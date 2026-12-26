@@ -10,7 +10,7 @@
 ```text
 Browser
   |
-  | HTML/CSS/JS from root ./web after npm run build
+  | HTML/CSS/JS from packages/web/dist (or STATIC_ROOT)
   v
 Vite + React + TanStack Router SPA
   |
@@ -31,7 +31,7 @@ Hono app (packages/api/src/app.ts)
 SQLite + local filesystem or S3/R2 bundle storage
 ```
 
-`packages/api/src/server.ts` starts the Hono app with `@hono/node-server`. In production builds, the root `npm run build` script builds `packages/web`, copies `packages/web/dist` to root `web/`, and the Hono app serves that directory with an SPA fallback to `index.html`.
+`packages/api/src/server.ts` starts the Hono app with `@hono/node-server`. The root `npm run build` script builds the SPA in `packages/web/dist`. Hono serves that directory by default, with an SPA fallback to `index.html`. Use an absolute path for `STATIC_ROOT` to override the directory. The API starts in `packages/api` under `npm run start`.
 
 ---
 
