@@ -6,6 +6,7 @@ function latest(contexts) {
   return JSON.parse(execFileSync("jq", ["-f", ".github/latest-required.jq"], {
     input: JSON.stringify(contexts),
     encoding: "utf8",
+    stdio: "pipe",
   }));
 }
 
@@ -33,4 +34,22 @@ test("retain independent required apps and latest commit statuses", () => {
   const status = { context: "changeset", isRequired: true, createdAt: "a", state: "ERROR" };
   const current = { ...status, createdAt: "b", state: "SUCCESS" };
   assert.deepEqual(latest([optional, other, check, current, status]), [check, other, current]);
+});
+
+test("a newer cancellation or timeout supersedes an older success", () => {
+  const green = { ...check, conclusion: "SUCCESS" };
+  for (const conclusion of ["CANCELLED", "TIMED_OUT"]) {
+    const failed = { ...check, databaseId: 11, conclusion };
+    assert.deepEqual(latest([failed, green]), [failed]);
+  }
+});
+
+test("required runs without usable IDs cannot pass by response order", () => {
+  const green = { ...check, conclusion: "SUCCESS" };
+  for (const databaseId of [undefined, null, "11"]) {
+    const invalid = { ...check, databaseId };
+    assert.throws(() => latest([invalid]), /numeric databaseId/);
+    assert.throws(() => latest([invalid, green]), /numeric databaseId/);
+  }
+  assert.throws(() => latest([{ ...check, checkSuite: null }]), /app ID/);
 });

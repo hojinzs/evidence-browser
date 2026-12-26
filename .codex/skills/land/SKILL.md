@@ -19,7 +19,7 @@ Work unattended. Do not ask humans for follow-up. Stop only on a genuine blocker
 
 - The worker has **no** GitHub credentials: `gh` is unauthenticated and `git push` is impossible. Every GitHub read and write in this skill goes through the host-side `github_graphql` tool with named operations and variables scoped to this PR/repository.
 - Use `/gh-project` for every tracker state read/transition. Never traverse provider boards or mutate tracker fields directly.
-- Land changes no source files. The only local Git operations allowed are `git pull --ff-only origin <head>` after a server-side branch update and resolving a **trivial conflict** (`.changeset/*`, `docs/**`, `CHANGELOG.md`, lockfile) with `git merge origin/<base>` per `/pull`. Never rebase, amend, or switch branches — the host only accepts fast-forward updates via `/push`.
+- Land changes no source files. Read the trusted base filter with `git show` as described below. The only local Git operations that modify the checkout allowed are `git pull --ff-only origin <head>` after a server-side branch update and resolving a **trivial conflict** (`.changeset/*`, `docs/**`, `CHANGELOG.md`, lockfile) with `git merge origin/<base>` per `/pull`. Never rebase, amend, or switch branches — the host only accepts fast-forward updates via `/push`.
 - Land must finish within one or two turns (WORKFLOW.md Runtime Contract 5): waiting for CI happens inside a single turn.
 - All issue/PR comments are English, written from a scratch file outside the checkout, passed as GraphQL variables.
 - Never modify the issue body.
@@ -40,7 +40,7 @@ Before acting, collect:
 If no PR is linked to the issue, record the blocker in the workpad and exit.
 
 ```graphql
-query LandContext($owner: String!, $name: String!, $number: Int!) {
+query LandContext($owner: String!, $name: String!, $number: Int!, $cursor: String) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
       id
@@ -50,6 +50,7 @@ query LandContext($owner: String!, $name: String!, $number: Int!) {
       merged
       isDraft
       baseRefName
+      baseRef { target { oid } }
       headRefName
       headRefOid
       mergeCommit {
@@ -83,17 +84,20 @@ query LandContext($owner: String!, $name: String!, $number: Int!) {
           commit {
             oid
             statusCheckRollup {
-              state
-              contexts(first: 100) {
+              contexts(first: 100, after: $cursor) {
+                pageInfo { hasNextPage endCursor }
                 nodes {
                   ... on CheckRun {
                     name
+                    databaseId
+                    checkSuite { app { id } }
                     status
                     conclusion
                     isRequired(pullRequestNumber: $number)
                   }
                   ... on StatusContext {
                     context
+                    createdAt
                     state
                     isRequired(pullRequestNumber: $number)
                   }
@@ -116,16 +120,25 @@ Run this guard immediately after loading Required Context and before every pre-f
 2. If `state` is `MERGED`, skip approval, CI, branch freshness, changeset, mergeability, and every failure classification. Record the merged commit SHA and changeset path (if any) in the Land workpad, prepare the `Land` → `Done` body, transition through `/gh-project`, and publish only after confirmation.
 3. Never transition a merged PR's issue to `Ready`, even if its deleted head branch makes a later freshness or mergeability check fail.
 
+## Latest required results
+
+Repeat this selection after the merged guard for every pre-flight, poll and failure classification.
+
+1. Start with a null cursor. While `hasNextPage`, pass `endCursor` as `$cursor`. Combine all `contexts.nodes` into one array. Restart if `headRefOid` or `baseRef.target.oid` changes or the commit OID differs from the head.
+2. Set `baseOid` to `baseRef.target.oid`. Use a fresh scratch directory outside the checkout. Run `git show "$baseOid:.github/latest-required.jq" > "$scratch/latest-required.jq"` and only on success pass the combined array to `jq -f "$scratch/latest-required.jq"`. Never execute the PR copy.
+3. If the base predates the filter or its commit is absent locally, apply the same rule directly. Keep only required contexts. Select the greatest numeric `databaseId` per (app ID, check name) and the newest `createdAt` per status context. Ignore superseded results and aggregate rollup state. Never push an empty commit to clear history.
+4. If pages or required IDs are missing, the base OID is unavailable or filtering fails, retry the query and selection. Persistent incomplete data goes to Failure Handling 8. Never infer success from a failed query or filter.
+
 ## Pre-flight Checks
 
 All must pass before merging. If any fails, record the failure in the workpad and **do not** merge.
 
 1. **At least one human approval on the current head.** A review with `state == APPROVED` from a human (not the orchestration account) whose `commit.oid` is the current `headRefOid`, **or** whose approved commit is an ancestor of the current head where every commit after it is a base-branch merge commit produced by this Land cycle (server-side `updatePullRequestBranch` or a trivial-conflict `git merge`). A merge-update never invalidates an approval under this policy; if branch protection dismissed it anyway, that is an external wait (Failure Handling 6).
-2. **All required checks green on the head commit.** From `statusCheckRollup.contexts`, consider only entries with `isRequired: true`. Every required `CheckRun` must be `COMPLETED` with conclusion `SUCCESS`/`NEUTRAL`/`SKIPPED`; every required `StatusContext` must be `SUCCESS`. If no required contexts exist, this gate passes without waiting. Optional checks never gate Land.
+2. **Latest required checks green on the head commit.** Each selected `CheckRun` must be `COMPLETED` with conclusion `SUCCESS`/`NEUTRAL`/`SKIPPED`. Each selected `StatusContext` must be `SUCCESS`. Wait per step 5 for any pending or unreported expected check. An empty result passes only when no checks are configured as required.
 3. **Branch not behind its base.** `repository { ref(qualifiedName: "refs/heads/<base>") { compare(headRef: "<head>") { aheadBy behindBy } } }` must report `behindBy == 0`. If behind: run the server-side update (`updatePullRequestBranch(input: { pullRequestId, updateMethod: MERGE })`), then `git pull --ff-only origin <head>` locally to match the updated PR head, then **restart the Merged-PR Precedence Guard and the full pre-flight sequence** including the CI wait in step 5.
-4. **Changeset present or explicitly skipped.** The CI `changeset` job (required check) fails when `packages/**` changed without a `.changeset/*.md` file and the PR lacks the `skip-changeset` label, so a red `changeset` check is a rework failure. When the issue carries a `changeset:major|minor|patch` label, additionally open the `.changeset/*.md` files on the head and confirm the bump type matches the label; a mismatch is a rework failure.
-5. **CI wait after a fresh head.** When step 3 or a trivial-conflict merge produced a new head, poll `LandContext` every 10 seconds until the previously observed required contexts register on the new head (at most 5 minutes), then keep polling until every required context is terminal (at most 30 minutes). Stay in this turn while waiting. If registration or completion exceeds the limit, classify as Failure Handling 6.
-6. **PR mergeable.** `mergeStateStatus` must be `CLEAN` / `HAS_HOOKS` / `UNSTABLE` (the last allowed only when failing checks are all non-required). `BLOCKED` / `DIRTY` / `BEHIND` / `UNKNOWN` (after re-querying twice) → not mergeable; classify per Failure Handling.
+4. **Changeset present or explicitly skipped.** The CI `changeset` job (required check) fails when `packages/**` changed without a `.changeset/*.md` file and the PR lacks the `skip-changeset` label, so a failure of the latest required `changeset` check is a rework failure. When the issue carries a `changeset:major|minor|patch` label, additionally open the `.changeset/*.md` files on the head and confirm the bump type matches the label; a mismatch is a rework failure.
+5. **CI wait on any head.** Poll `LandContext` every 10 seconds until the configured or previously observed required contexts register on the head (at most 5 minutes), then keep polling until each latest required result is terminal (at most 30 minutes). Stay in this turn while waiting. If registration or completion exceeds the limit, classify as Failure Handling 6.
+6. **PR mergeable.** `mergeStateStatus` must be `CLEAN` / `HAS_HOOKS` / `UNSTABLE` (the last allowed only when the latest required results pass step 2). `BLOCKED` / `DIRTY` / `BEHIND` / `UNKNOWN` (after re-querying twice) → not mergeable; classify per Failure Handling.
 
 ## Flow
 
@@ -170,9 +183,9 @@ All must pass before merging. If any fails, record the failure in the workpad an
 2. Record the exact failure (operation, response excerpt, head SHA, timestamp) in the workpad `### Progress Log`.
 3. If immediately recoverable in this run (branch behind → server-side update; trivial conflict → `/pull` merge with verified `/push` publication and matching PR head), do so and re-run the merged guard plus pre-flight from scratch.
 4. Do not retry a non-recoverable Land pre-flight failure on later turns. First write its concrete classification, response excerpt, timestamp, exact transition reason, and prepared status body into the workpad. Follow the transition and publication rules above to close the Land cycle.
-5. **Required CI pending or registering** — keep `Land` and wait inside this turn per Pre-flight step 5. When checks complete, restart the merged guard and all pre-flight checks. A failed required check is a rework failure; a green result proceeds to merge.
+5. **Required CI pending or registering** — keep `Land` and wait inside this turn per Pre-flight step 5. When checks complete, restart the merged guard and all pre-flight checks. A failed latest required check is a rework failure; a green result proceeds to merge.
 6. **Approval or other external wait-only failure** — no valid human `APPROVED` review on the current head (per Pre-flight step 1), a dismissed approval, `mergeStateStatus: BLOCKED` by a protection rule the worker cannot satisfy, or a CI wait that exceeded the limits: prepare a status body naming the concrete gate that failed, the head SHA it was evaluated against, and what a human must do. Transition `Land` → `In review` via `/gh-project` and publish the body only after confirmation. This is not a `⛔ Blocker`.
-7. **Rework failure** — failed required CI, a source-file merge conflict (`mergeable: CONFLICTING` outside the trivial set), missing labeled Changeset, unresolved actionable review feedback, or another PR/code condition the worker can address: prepare a status body with reason `Land-return rework: <cause>`, then transition `Land` → `Ready` via `/gh-project` and publish the body only after confirmation. The Ready-return rework guard opens the next work cycle and routes the item to `In progress`.
+7. **Rework failure** — failure of the latest required CI result, a source-file merge conflict (`mergeable: CONFLICTING` outside the trivial set), missing labeled Changeset, unresolved actionable review feedback, or another PR/code condition the worker can address: prepare a status body with reason `Land-return rework: <cause>`, then transition `Land` → `Ready` via `/gh-project` and publish the body only after confirmation. The Ready-return rework guard opens the next work cycle and routes the item to `In progress`.
 8. **External or permission blocker** — missing required context, authentication/board failure, or an external dependency the worker cannot resolve: write a `⛔ Blocker` comment with what · why · how to unblock, prepare a status body stating the unblock condition, then transition `Land` → `Backlog` via `/gh-project` and publish the body only after confirmation.
 
 ## Guardrails
