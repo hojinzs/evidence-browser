@@ -1146,7 +1146,7 @@ function SettingsPage() {
             </div>
           }
         />
-        <main className="mx-auto max-w-3xl px-6 py-8">
+        <main className="mx-auto max-w-5xl px-6 py-8">
           {keysQuery.isLoading ? (
             <Card className="p-10 text-center text-muted-foreground">Loading settings...</Card>
           ) : keysQuery.error ? (
