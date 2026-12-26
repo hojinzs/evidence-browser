@@ -20,6 +20,7 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc --noEmit -p tsconfig.test.json",
     "test": "vitest run",
+    "smoke:packed": "node scripts/smoke-packed.js",
     "prepack": "npm run build && npm -w @evidence-browser/shared run build && rm -rf dist/vendor/shared && mkdir -p dist/vendor/shared skills/evidence-browser && cp -R ../shared/dist/. dist/vendor/shared/ && find dist/vendor/shared -name '*.test.*' -delete && cp ../../skills/evidence-browser/SKILL.md skills/evidence-browser/SKILL.md",
     "postpack": "rm -rf skills dist/vendor",
     "release": "npm publish --access public",
