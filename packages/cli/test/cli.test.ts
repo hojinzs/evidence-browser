@@ -201,6 +201,41 @@ test("listBundles preserves plain text error bodies", async () => {
   }
 });
 
+test("upload explains invalid IDs and suggests only valid lowercase alternatives", async () => {
+  const opts = {
+    url: "https://eb.example.com",
+    apiKey: "eb_upload",
+    workspace: "demo",
+    filePath: "Report-Final.zip",
+  };
+  await assert.rejects(uploadBundle(opts), /1–128.*lowercase letters, digits.*dot.*underscore.*hyphen.*No slashes.*Try --bundle-id report-final$/);
+  await assert.rejects(uploadBundle({ ...opts, bundleId: "Sample" }), /Try --bundle-id sample/);
+  for (const bundleId of ["Bad ID", "a/b", "a..b", "_a", "a".repeat(129)]) {
+    await assert.rejects(uploadBundle({ ...opts, bundleId }), (err) =>
+      err instanceof Error && err.message.includes("Invalid bundle ID") && !err.message.includes("Try")
+    );
+  }
+});
+
+test("upload accepts a valid ID override and names the corrupt ZIP in a server error", async () => {
+  const previousFetch = global.fetch;
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "eb-cli-test-"));
+  const filePath = path.join(tmpDir, "Report.zip");
+  fs.writeFileSync(filePath, "broken");
+  global.fetch = async () => new Response(
+    JSON.stringify({ error: "End of Central Directory Record not found" }), { status: 400 }
+  );
+  try {
+    await assert.rejects(
+      uploadBundle({ url: "https://eb.example.com", apiKey: "eb_upload", workspace: "demo", filePath, bundleId: "report" }),
+      { status: 400, message: "Upload failed (400): Not a valid ZIP file: Report.zip" }
+    );
+  } finally {
+    global.fetch = previousFetch;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
 test("uploadBundle throws ApiError with parsed server status", async () => {
   const previousFetch = global.fetch;
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "eb-cli-test-"));
@@ -259,6 +294,85 @@ test("uploadBundle accepts DB-shaped snake_case bundle responses", async () => {
     assert.deepEqual(result, { bundleId: "bundle-1" });
   } finally {
     global.fetch = previousFetch;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+function duplicateBundle(): Response {
+  return Response.json({ error: "Bundle already exists" }, { status: 409 });
+}
+
+test.each(["report", "override"])("upload --replace retries the same ZIP for %s", async (id) => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "eb-cli-test-"));
+  const filePath = path.join(tmpDir, "report.zip");
+  fs.writeFileSync(filePath, "zip bytes");
+  const endpoint = "https://eb.example.com/api/w/demo/bundle";
+  const fetchSpy = vi.spyOn(global, "fetch")
+    .mockRejectedValue(new Error("unexpected request"))
+    .mockResolvedValueOnce(duplicateBundle())
+    .mockResolvedValueOnce(new Response(null, { status: 204 }))
+    .mockResolvedValueOnce(Response.json({ bundle_id: id }, { status: 201 }));
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+
+  try {
+    await createCli().parseAsync([
+      "node", "eb", "upload", filePath, "--workspace", "demo",
+      "--url", "https://eb.example.com", "--api-key", "eb_upload", "--replace",
+      ...(id === "override" ? ["--bundle-id", id] : []),
+    ]);
+    const calls = fetchSpy.mock.calls;
+    assert.deepEqual(calls.map(([url, init]) => [url, init?.method]), [
+      [endpoint, "POST"],
+      [`${endpoint}s/${id}`, "DELETE"],
+      [endpoint, "POST"],
+    ]);
+    const form = calls[0][1]?.body;
+    assert.ok(form instanceof FormData);
+    assert.equal(form.get("bundleId"), id);
+    assert.equal(calls[2][1]?.body, form);
+    assert.equal(log.mock.calls[0][0], `Uploaded: ${id}`);
+  } finally {
+    log.mockRestore();
+    fetchSpy.mockRestore();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("upload only deletes a confirmed duplicate with explicit replacement and retries at most once", async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "eb-cli-test-"));
+  const filePath = path.join(tmpDir, "report.zip");
+  fs.writeFileSync(filePath, "zip bytes");
+  const opts = { url: "https://eb.example.com", apiKey: "eb_upload", workspace: "demo", filePath };
+  const fetchSpy = vi.spyOn(global, "fetch").mockRejectedValue(new Error("unexpected request"));
+  const methods = () => fetchSpy.mock.calls.map(([, init]) => init?.method);
+
+  try {
+    fetchSpy.mockResolvedValueOnce(duplicateBundle());
+    await assert.rejects(uploadBundle(opts), /--replace/);
+    assert.deepEqual(methods(), ["POST"]);
+
+    for (const response of [
+      Response.json({ error: "Invalid ZIP" }, { status: 400 }),
+      Response.json({ error: "Other conflict" }, { status: 409 }),
+      new Response("Bundle already exists", { status: 409 }),
+    ]) {
+      fetchSpy.mockClear().mockResolvedValueOnce(response);
+      await assert.rejects(uploadBundle({ ...opts, replace: true }), { status: response.status });
+      assert.deepEqual(methods(), ["POST"]);
+    }
+
+    fetchSpy.mockClear().mockResolvedValueOnce(duplicateBundle())
+      .mockResolvedValueOnce(Response.json({ error: "Forbidden" }, { status: 403 }));
+    await assert.rejects(uploadBundle({ ...opts, replace: true }), /Forbidden/);
+    assert.deepEqual(methods(), ["POST", "DELETE"]);
+
+    fetchSpy.mockClear().mockResolvedValueOnce(duplicateBundle())
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(duplicateBundle());
+    await assert.rejects(uploadBundle({ ...opts, replace: true }), /deleted/i);
+    assert.deepEqual(methods(), ["POST", "DELETE", "POST"]);
+  } finally {
+    fetchSpy.mockRestore();
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
@@ -722,6 +836,61 @@ test("bundle tree command uses environment-backed server options and prints a tr
   }
 });
 
+test.each([
+  { args: ["login"], message: /--api-key-stdin/ },
+  { args: ["login", "https://eb.example.com"], message: /--api-key-stdin/ },
+  { args: ["login", "--api-key-stdin"], message: /Server URL/ },
+  { args: ["login", "https://eb.example.com", "--api-key-stdin"], message: /API key is required/ },
+  { args: ["login", "https://eb.example.com", "--api-key-stdin"], message: /single API key/, piped: "secret\nsecret" },
+  { args: ["bundle", "delete", "demo", "sample"], message: /--force/ },
+  { args: ["bundle", "delete", "demo", "sample"], message: /cancelled/, answer: "n\n" },
+])("refuses $args with $message before contacting the server", async ({ args, message, answer, piped }) => {
+  const input = Object.assign(new PassThrough(), { isTTY: !!answer });
+  input.end(answer ?? piped ?? "");
+  vi.spyOn(process, "stdin", "get").mockReturnValue(input as unknown as typeof process.stdin);
+  if (answer) {
+    const output = Object.assign(new PassThrough(), { isTTY: true });
+    vi.spyOn(process, "stdout", "get").mockReturnValue(output as unknown as typeof process.stdout);
+  }
+  vi.stubEnv("EB_URL", "https://eb.example.com");
+  vi.stubEnv("EB_API_KEY", "eb_test");
+  const fetch = vi.spyOn(global, "fetch").mockRejectedValue(new Error("Unexpected request"));
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.spyOn(process, "exit").mockImplementation((code) => {
+    throw new Error(`process.exit:${code}`);
+  });
+  try {
+    await assert.rejects(createCli().parseAsync(["node", "eb", ...args]), /process\.exit:1/);
+    assert.match(error.mock.calls[0][0], message);
+    assert.doesNotMatch(error.mock.calls.flat().join(" "), /secret/);
+    assert.equal(fetch.mock.calls.length, 0);
+  } finally {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  }
+});
+
+test("login validates and saves a piped key without printing it", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "eb-login-"));
+  vi.stubEnv("XDG_CONFIG_HOME", dir);
+  const input = new PassThrough();
+  input.end("eb_secret\n");
+  vi.spyOn(process, "stdin", "get").mockReturnValue(input as unknown as typeof process.stdin);
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  const fetch = vi.spyOn(global, "fetch").mockResolvedValue(Response.json({ keys: [] }));
+  try {
+    const url = "https://eb.example.com";
+    await createCli().parseAsync(["node", "eb", "login", url, "--api-key-stdin"]);
+    assert.equal(requestHeaders(fetch.mock.calls[0][1]).get("authorization"), "Bearer eb_secret");
+    assert.deepEqual(readConfig(), { url, apiKey: "eb_secret" });
+    assert.doesNotMatch(log.mock.calls.flat().join(" "), /eb_secret/);
+  } finally {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("bundle delete command deletes immediately with --force", async () => {
   const previousFetch = global.fetch;
   const previousLog = console.log;
@@ -807,6 +976,13 @@ test("bundle validate fails for an invalid local zip without server calls", asyn
     );
     assert.equal(exitCode, 1);
     assert.deepEqual(errors, ["Bundle validation failed: manifest.json was not found"]);
+
+    fs.writeFileSync(zipPath, "not a zip");
+    await assert.rejects(
+      createCli().parseAsync(["node", "eb", "bundle", "validate", zipPath]),
+      /process\.exit:1/
+    );
+    assert.equal(errors[1], "Bundle validation failed: Not a valid ZIP file: broken.zip");
   } finally {
     console.error = previousError;
     process.exit = previousExit;
@@ -1416,14 +1592,21 @@ test("validateApiKey throws 'Invalid API key' on 401", async () => {
   }
 });
 
-test("validateApiKey throws 'Cannot reach server' on network error", async () => {
+test("network failures show only the origin and a readable connection reason", async () => {
   const previousFetch = global.fetch;
-  global.fetch = async () => { throw new Error("ECONNREFUSED"); };
+  const server = { url: "https://user:secret@example.com:8443/private", apiKey: "eb_secret" };
+  const opts = { ...server, workspace: "demo" };
+  const refused = Object.assign(new Error("private details"), { code: "ECONNREFUSED" });
+  global.fetch = async () => {
+    throw Object.assign(new TypeError("fetch failed"), { cause: { errors: [refused] } });
+  };
   try {
-    await assert.rejects(
-      validateApiKey("https://example.com", "eb_test"),
-      /Cannot reach server/
-    );
+    const expected = { message: "Cannot reach https://example.com:8443: connection refused" };
+    await assert.rejects(validateApiKey(server.url, server.apiKey), expected);
+    await assert.rejects(listBundles(opts), expected);
+    await assert.rejects(listBundles({ ...opts, url: "bad url" }), /Invalid server URL/);
+    await assert.rejects(listBundles({ ...opts, url: "localhost:3999" }), /Invalid server URL/);
+    await assert.rejects(uploadBundle({ ...opts, filePath: __filename }), expected);
   } finally {
     global.fetch = previousFetch;
   }
@@ -1595,7 +1778,7 @@ describe("eb whoami", () => {
     vi.mocked(fetch).mockRejectedValueOnce(new Error("ECONNREFUSED"));
     await assert.rejects(run(), /process\.exit:1/);
     assert.match(output(), /Server:/);
-    assert.deepEqual(vi.mocked(console.error).mock.calls, [["Cannot reach server: ECONNREFUSED"]]);
+    assert.deepEqual(vi.mocked(console.error).mock.calls, [["Cannot reach https://saved.example.com: connection refused"]]);
   });
 });
 
