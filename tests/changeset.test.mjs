@@ -20,7 +20,6 @@ test("the live label bypass and verified release both keep the required job gree
     HEAD_BRANCH: "${{ github.head_ref }}",
     PR_AUTHOR: "${{ github.event.pull_request.user.login }}",
     PR_HEAD: "${{ github.event.pull_request.head.sha }}",
-    PR_BASE: "${{ github.event.pull_request.base.sha }}",
   });
   for (const step of steps.slice(-2)) {
     assert.equal(step.if, "steps.labels.outputs.skip != 'true' && steps.version.outputs.verified != 'true'");
@@ -28,7 +27,7 @@ test("the live label bypass and verified release both keep the required job gree
   assert.doesNotMatch(version.run, /\$\{\{/);
 });
 
-function verify(t, overrides = {}, extra = {}) {
+function verify(t, { env, extra = {}, history } = {}) {
   const cwd = mkdtempSync(join(tmpdir(), "changeset-"));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   const write = (path, data) => writeFileSync(join(cwd, path), data);
@@ -36,10 +35,10 @@ function verify(t, overrides = {}, extra = {}) {
     cwd, env, encoding: "utf8", stdio: "pipe",
   }).trim();
   const git = (...args) => run("git", args);
-  function snapshot() {
+  function snapshot(parent) {
     git("add", "-A");
-    git("-c", "user.name=Fixture", "-c", "user.email=test@example.org", "commit", "-qm", "fixture");
-    return git("rev-parse", "HEAD");
+    return git("-c", "user.name=Fixture", "-c", "user.email=test@example.org",
+      "commit-tree", git("write-tree"), "-m", "fixture", ...(parent ? ["-p", parent] : []));
   }
 
   git("init", "-q");
@@ -60,21 +59,49 @@ if [[ -n "$VERSION_EXIT" ]]; then exit "$VERSION_EXIT"; fi
 `);
   chmodSync(join(cwd, "npm"), 0o755);
   const base = snapshot();
+  let main = base;
+  if (history) {
+    write("packages/new.js", "new on main");
+    main = snapshot(base);
+    // Both PR trees match a release of the older event base. Only the
+    // descendant of the newer main commit would revert its added file.
+    rmSync(join(cwd, "packages/new.js"));
+  }
+  git("update-ref", "refs/remotes/origin/main", main);
   run("bash", ["npm", "run", "changeset:version"]);
   for (const [path, data] of Object.entries(extra)) write(path, data);
-  const head = snapshot();
+  const head = snapshot(history === "revert" ? main : base);
   write("output", "");
-  run("bash", ["-c", version.run], {
+  const log = run("bash", ["-c", version.run], {
     ...process.env, PATH: cwd + ":" + process.env.PATH,
     PR_BASE: base, PR_HEAD: head, RUNNER_TEMP: cwd, GITHUB_OUTPUT: join(cwd, "output"),
     HEAD_BRANCH: "changeset-release/main", PR_AUTHOR: "github-actions[bot]",
-    GITHUB_REPOSITORY: "owner/repo", HEAD_REPO: "owner/repo", ...overrides,
+    GITHUB_REPOSITORY: "owner/repo", HEAD_REPO: "owner/repo", ...env,
   });
-  return readFileSync(join(cwd, "output"), "utf8").trim();
+  return { output: readFileSync(join(cwd, "output"), "utf8").trim(), log };
 }
 
 test("exact bot release passes without a label", t => {
-  assert.equal(verify(t), "verified=true");
+  assert.equal(verify(t).output, "verified=true");
+});
+
+test("exact release still passes when main advances independently", t => {
+  assert.equal(verify(t, { history: "diverged" }).output, "verified=true");
+});
+
+test("a stale event base cannot hide a revert of newer main", t => {
+  const { output, log } = verify(t, { history: "revert" });
+  assert.equal(output, "");
+  assert.match(log, /Release mismatch: packages\/new\.js/);
+});
+
+test("mismatch logs list every path without emitting runner commands", t => {
+  const extra = { "::warning::file": "one", "##[error]file": "two" };
+  const { output, log } = verify(t, { extra });
+  assert.equal(output, "");
+  assert.match(log, /^Release mismatch: ::warning::file$/m);
+  assert.match(log, /^Release mismatch: #%23\[error\]file$/m);
+  assert.doesNotMatch(log, /^::|##\[/m);
 });
 
 for (const [name, env] of Object.entries({
@@ -83,7 +110,7 @@ for (const [name, env] of Object.entries({
   ordinary: { HEAD_BRANCH: "feature" },
   "failed generation": { VERSION_EXIT: "1" },
 })) {
-  test(`${name} falls back to normal checks`, t => assert.equal(verify(t, env), ""));
+  test(`${name} falls back to normal checks`, t => assert.equal(verify(t, { env }).output, ""));
 }
 
 for (const [name, extra] of Object.entries({
@@ -93,5 +120,9 @@ for (const [name, extra] of Object.entries({
   lockfile: { "package-lock.json": "other" },
   changelog: { "packages/CHANGELOG.md": "other" },
 })) {
-  test(`extra ${name} falls back to normal checks`, t => assert.equal(verify(t, {}, extra), ""));
+  test(`extra ${name} falls back to normal checks and lists differing files`, t => {
+    const { output, log } = verify(t, { extra });
+    assert.equal(output, "");
+    for (const path of Object.keys(extra)) assert.ok(log.includes(`Release mismatch: ${path}`));
+  });
 }

@@ -259,7 +259,8 @@ Entered from one of:
    - [ ] All review threads answered and resolved (rework cycles only).
 
 8. **Changeset policy — mandatory immediately before marking the PR ready (or before re-handoff after rework).**
-   - The CI `changeset` job fails any PR that changes `packages/**` without a `.changeset/*.md` file unless the PR carries the `skip-changeset` label.
+   - The CI `changeset` job normally requires a new or updated `.changeset/*.md` file for changes under `packages/**` unless the PR carries `skip-changeset`.
+   - A version PR from `github-actions[bot]` on this repository's `changeset-release/main` branch needs neither when its entire tree matches `npm run changeset:version` run from the merge base of the PR head and `origin/main`. This lets `main` advance independently while accounting for any newer commits already in the PR. CI lists differing files on a mismatch and applies the normal rules if verification fails.
    - If the diff touches `packages/**` and the change is user-visible, create a Changeset naming the changed packages (`@evidence-browser/api`, `@evidence-browser/web`, `@evidence-browser/shared` are versioned together; `evidence-browser-cli` separately). Bump type follows a `changeset:major|minor|patch` issue label when present; otherwise choose `patch` for fixes and `minor` for features and note the choice in the workpad.
    - If the change is internal-only (tests, tooling, refactors without behavior change), verify the `skip-changeset` label and apply it if missing through `github_graphql` (`addLabelsToLabelable`) and record why in the workpad.
    - Record the Changeset file path (or the `skip-changeset` decision) in the workpad `### Validation` section.

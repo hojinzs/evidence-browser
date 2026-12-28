@@ -43,7 +43,6 @@ jobs:
           HEAD_BRANCH: ${{ github.head_ref }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
           if [[ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ||
@@ -52,16 +51,18 @@ jobs:
             exit 0
           fi
 
-          # Reproduce the release before running any PR install scripts. Compare
-          # the entire staged tree (including new files) to the actual PR head.
+          # The event base can predate main commits already in the PR. Use the
+          # full checkout's main, excluding commits the PR hasn't incorporated.
           if (
-            base=$(git merge-base "$PR_BASE" "$PR_HEAD") &&
+            base=$(git merge-base refs/remotes/origin/main "$PR_HEAD") &&
             git worktree add --detach "$RUNNER_TEMP/version" "$base" &&
             cd "$RUNNER_TEMP/version" &&
             npm ci &&
             npm run changeset:version &&
             git add -A &&
-            git diff --cached --quiet "$PR_HEAD" --
+            # Keep filenames out of runner commands and preserve diff's exit code via pipefail.
+            git diff --cached --exit-code --name-only --no-renames "$PR_HEAD" -- |
+              sed 's/^/Release mismatch: /; s/##\[/#%23[/g'
           ); then
             echo "verified=true" >> "$GITHUB_OUTPUT"
           else
