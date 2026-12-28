@@ -35,10 +35,42 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - name: Verify generated version PR
+        id: version
+        if: steps.labels.outputs.skip != 'true'
+        env:
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_BRANCH: ${{ github.head_ref }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ||
+                "$HEAD_BRANCH" != changeset-release/main ||
+                "$PR_AUTHOR" != 'github-actions[bot]' ]]; then
+            exit 0
+          fi
+
+          # Reproduce the release before running any PR install scripts. Compare
+          # the entire staged tree (including new files) to the actual PR head.
+          if (
+            base=$(git merge-base "$PR_BASE" "$PR_HEAD") &&
+            git worktree add --detach "$RUNNER_TEMP/version" "$base" &&
+            cd "$RUNNER_TEMP/version" &&
+            npm ci &&
+            npm run changeset:version &&
+            git add -A &&
+            git diff --cached --quiet "$PR_HEAD" --
+          ); then
+            echo "verified=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Could not verify generated release. Applying normal changeset rules."
+          fi
       - run: npm ci
-        if: steps.labels.outputs.skip != 'true'
+        if: steps.labels.outputs.skip != 'true' && steps.version.outputs.verified != 'true'
       - name: Require a changeset for released packages
-        if: steps.labels.outputs.skip != 'true'
+        if: steps.labels.outputs.skip != 'true' && steps.version.outputs.verified != 'true'
         env:
           BASE: ${{ github.base_ref }}
         run: |
