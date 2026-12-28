@@ -18,9 +18,7 @@ Issue comments (workpad, triage, blocker) are written with the host-side `github
 
 ## Prerequisites
 
-- `SYMPHONY_ORCHESTRATOR_URL` is set by the current run
-- `SYMPHONY_RUN_ID` identifies the current run
-- `SYMPHONY_ORCHESTRATOR_TOKEN` authenticates the worker without exposing the credential through status APIs
+- Define `symphony_post` from Runtime Contract 4 of the active `WORKFLOW.md` (the pinned base copy during Land) in the same Bash or zsh session before either operation.
 - The orchestrator owns the canonical tracker item, provider quota, retry/backoff, mutation, and readback
 - The worker child has **no** GitHub credentials: `gh` is unauthenticated. Use the `github_graphql` tool for every GitHub read or write.
 
@@ -29,17 +27,14 @@ Issue comments (workpad, triage, blocker) are written with the host-side `github
 ### Read Current Issue State
 
 ```bash
-curl --fail-with-body --silent --show-error \
-  -X POST "$SYMPHONY_ORCHESTRATOR_URL/api/v1/tracker-state" \
+symphony_post tracker-state --fail-with-body \
   -H "Content-Type: application/json" \
-  -H "X-Symphony-Run-Id: $SYMPHONY_RUN_ID" \
-  -H "X-Symphony-Orchestrator-Token: $SYMPHONY_ORCHESTRATOR_TOKEN" \
   --data '{"type":"state-read"}'
 ```
 
 ### Request Issue Status Transition
 
-Save the prepared status comment in `$scratch/transition.md` outside the checkout (see Runtime Contract 6). Set the first three values for the intended transition and run the script in Bash. The comment stays in the scratch directory until confirmation.
+Save the prepared status comment in `$scratch/transition.md` outside the checkout (see Runtime Contract 6). Set the first three values for the intended transition and run the script in Bash or zsh. The comment stays in the scratch directory until confirmation.
 
 ```bash
 expected_state="In progress"
@@ -50,11 +45,8 @@ payload=$(jq -n \
   --arg target "$target_state" \
   --arg reason "$reason" \
   '{type:"transition-request", expected_state:$expected, target_state:$target, reason:$reason}') || exit 1
-http_code=$(curl --silent --show-error --output "$scratch/readback.json" --write-out "%{http_code}" \
-  -X POST "$SYMPHONY_ORCHESTRATOR_URL/api/v1/tracker-state" \
+http_code=$(symphony_post tracker-state --output "$scratch/readback.json" --write-out "%{http_code}" \
   -H "Content-Type: application/json" \
-  -H "X-Symphony-Run-Id: $SYMPHONY_RUN_ID" \
-  -H "X-Symphony-Orchestrator-Token: $SYMPHONY_ORCHESTRATOR_TOKEN" \
   --data "$payload") || exit 1
 printf 'HTTP %s\n' "$http_code"
 cat "$scratch/readback.json"
