@@ -1,5 +1,29 @@
 # @evidence-browser/web
 
+## 0.3.0
+
+### Minor Changes
+
+- 05900eb: Search workspaces by name or slug and bundles by title or ID. The home header now shows Workspaces once and omits the inactive Bundles label.
+
+### Patch Changes
+
+- 420b49a: Keep admin content near the top of small screens with a compact navigation selector. Enlarge touch targets for icon buttons and Quick Links, and make small labels easier to read.
+- a186145: Show bundle IDs, sizes and upload dates on mobile workspace rows and allow titles to wrap to two lines.
+- 3174477: Update production dependencies to address security advisories in HTTP handling, MCP requests, schema validation, and serialization.
+- f965f19: Serve the plain-text MCP guide at `GET /llm.txt` with the same access checks in production and local development.
+- e2df943: Match composed and decomposed Korean text in workspace and bundle searches. Show bundle IDs on desktop and workspace slugs on cards, and wrap long slugs in the admin table.
+- 71ae19f: Remove the floating TanStack Router devtools button and its JavaScript from production builds while keeping it available in development.
+- f626fd0: Keep names readable in settings and admin tables and allow horizontal scrolling to reach row actions on narrow screens.
+- cd73e0b: Require a one-time token for first-admin setup and at least 12 characters for new local passwords. Use the token from API startup logs or provide `SETUP_TOKEN`. Repeated failed logins now return HTTP 429 with a retry delay.
+
+  Back up SQLite before upgrading. Schema version 4 records used token fingerprints and requires restoring the backup to roll back.
+
+- 41f24f8: Keep row actions visible without horizontal scrolling on desktop settings and admin pages.
+- 13a9c8c: Keep workspace links open on reload and after sign-in. Show a clear message when the requested workspace does not exist.
+- Updated dependencies [3174477]
+  - @evidence-browser/shared@0.3.0
+
 ## 0.2.1
 
 ### Patch Changes
