@@ -91,15 +91,32 @@ Treat this PR as the current delivery PR (Posture 11) unless the newest workpad 
 These facts describe what your process can and cannot do. Every instruction below assumes them.
 
 1. **You have no GitHub credentials.** `gh` is not authenticated, and `git push` / authenticated `git fetch` fail. Do not try to log in, copy tokens, or edit `origin`. All GitHub reads and writes (issue comments, PR create/update/merge, reviews, checks, follow-up issues) go through the host-side **`github_graphql`** tool (one query or mutation per call, always scoped to this issue or its repository). See _GitHub GraphQL Cookbook_ below.
-2. **Tracker state is orchestrator-owned.** Read and transition the Project status only through the `/gh-project` skill (orchestrator API with `SYMPHONY_ORCHESTRATOR_URL` / `SYMPHONY_RUN_ID` / `SYMPHONY_ORCHESTRATOR_TOKEN`). Never mutate the Project through `github_graphql`.
+2. **Tracker state is orchestrator-owned.** Read and transition the Project status only through the `/gh-project` skill using the shared transport in Runtime Contract 4. Never mutate the Project through `github_graphql`.
 3. **You work on one assigned branch.** The orchestrator checked it out before you started (`$SYMPHONY_ASSIGNED_BRANCH`; a linked PR's head branch, otherwise `symphony/<issue-key>` from `main`). Never `git checkout -b`, never switch branches, never detach HEAD. The host refuses to push when the worktree is on any other branch.
 4. **Publish explicitly with `/push`.** After committing, request publication from the host.
 
+   Define this function in the same Bash or zsh session before running any `/gh-project` or `/push` command. A nonempty `SYMPHONY_WORKER_SOCKET` takes precedence, even if connection fails. Otherwise use the CLI 3.0.3 URL and headers. Never print the token or enable curl tracing.
+
    ```bash
-   curl --fail-with-body --silent --show-error \
-     -X POST "$SYMPHONY_ORCHESTRATOR_URL/api/v1/assigned-branch/publish" \
-     -H "X-Symphony-Run-Id: $SYMPHONY_RUN_ID" \
-     -H "X-Symphony-Orchestrator-Token: $SYMPHONY_ORCHESTRATOR_TOKEN"
+   symphony_post() (
+     set +x
+     endpoint=$1
+     shift
+     if [ -n "${SYMPHONY_WORKER_SOCKET:-}" ]; then
+       curl -q --silent --show-error -X POST --unix-socket "$SYMPHONY_WORKER_SOCKET" \
+         "http://localhost/api/v1/$endpoint" "$@"
+     else
+       curl -q --silent --show-error -X POST "${SYMPHONY_ORCHESTRATOR_URL:?}/api/v1/$endpoint" \
+         -H "X-Symphony-Run-Id: ${SYMPHONY_RUN_ID:?}" \
+         -H "X-Symphony-Orchestrator-Token: ${SYMPHONY_ORCHESTRATOR_TOKEN:?}" "$@"
+     fi
+   )
+   ```
+
+   To publish the assigned branch, run
+
+   ```bash
+   symphony_post assigned-branch/publish --fail-with-body
    ```
 
    Require HTTP success, `ok: true`, `outcome: published`, `branch` matching `$SYMPHONY_ASSIGNED_BRANCH` and `head` matching `git rev-parse HEAD`. Open the Draft PR in the same turn as the first commit after verifying the remote ref (Step 2.4).
@@ -279,7 +296,7 @@ Rework feedback is initiated by a human moving the issue back to `Ready` — the
    - Load `WORKFLOW.md`, `.github/latest-required.jq` and `.codex/skills/<name>/SKILL.md` for each of `land`, `pull`, `push` and `gh-project` from that single commit into fresh scratch space outside the checkout. Save the filter as `$scratch/latest-required.jq`.
    - Start with `git fetch origin "$expectedRef"` using the verified full branch ref. Even if fetch fails, try `git show "${baseOid}:${policyPath}"` for each file. If a read fails, use `github_graphql` with `repository.object(expression: $expression) { ... on Blob { text isTruncated } }` at the same `<baseOid>:<policyPath>`. Require non-null text and `isTruncated: false`. If any file is missing, incomplete, empty or unusable, retry once from fetch with the same pinned OID.
    - Read long files in consecutive chunks through EOF, reducing chunk size if output is clipped. Follow only the complete pinned workflow, skills and filter for Land decisions, including approval, review threads and conflict edits. Never substitute checkout instructions or a manual filter.
-   - On an unexpected target, unverifiable ref or unreadable policy after retry, stop before any branch update, conflict edit or merge. Recheck merged precedence, then report a `⛔ Blocker` with expected and observed refs and the failed read, and follow the external blocker path to `Backlog`. For merged or blocker exits before a snapshot is available, use the orchestrator’s `/gh-project` contract directly without loading checkout skills. POST JSON to `$SYMPHONY_ORCHESTRATOR_URL/api/v1/tracker-state` with the run ID and token headers from Runtime Contract 4. Follow Posture 7 for the payload, readback and publication.
+   - On an unexpected target, unverifiable ref or unreadable policy after retry, stop before any branch update, conflict edit or merge. Recheck merged precedence, then report a `⛔ Blocker` with expected and observed refs and the failed read, and follow the external blocker path to `Backlog`. For merged or blocker exits before a snapshot is available, use the orchestrator’s `/gh-project` contract directly without loading checkout skills. Use `symphony_post` from the orchestrator-provided Runtime Contract 4 and send the Posture 7 JSON with `http_code=$(symphony_post tracker-state -H "Content-Type: application/json" --data "$payload" --output "$scratch/readback.json" --write-out "%{http_code}") || exit 1`. Require HTTP 2xx before checking `$scratch/readback.json`. Follow Posture 7 for the payload, readback and publication.
 
    **Run the pinned `/land` skill.** Repeat the guard and policy checks on every restart, including after a branch update or conflict resolution.
 

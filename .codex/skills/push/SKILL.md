@@ -18,12 +18,9 @@ Use this skill after committing work that must become visible on the assigned re
 
 1. Run the relevant tests and confirm the worktree is clean.
 2. Confirm `git branch --show-current` equals `$SYMPHONY_ASSIGNED_BRANCH`.
-3. Request publication from the authenticated host:
+3. Define `symphony_post` from Runtime Contract 4 of the active `WORKFLOW.md` (the pinned base copy during Land) in the same shell, then request publication.
    ```bash
-   curl --fail-with-body --silent --show-error \
-     -X POST "$SYMPHONY_ORCHESTRATOR_URL/api/v1/assigned-branch/publish" \
-     -H "X-Symphony-Run-Id: $SYMPHONY_RUN_ID" \
-     -H "X-Symphony-Orchestrator-Token: $SYMPHONY_ORCHESTRATOR_TOKEN"
+   symphony_post assigned-branch/publish --fail-with-body
    ```
 4. Require HTTP success, `ok: true`, `outcome: published`, `branch` equal to `$SYMPHONY_ASSIGNED_BRANCH`, and `head` equal to `git rev-parse HEAD` in the response before relying on the remote ref.
 5. A missing remote ref alone is not a blocker and must never trigger a turn-count escalation. If publication was not requested yet, request it; if the action fails, record its concrete error.
